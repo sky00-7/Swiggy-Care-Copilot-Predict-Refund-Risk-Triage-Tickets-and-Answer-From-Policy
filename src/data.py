@@ -18,6 +18,6 @@ def audit_orders(df):
         "numeric_summary": [df.describe()],
     })
 
-
-orders = read_orders('data/raw/orders.csv')
-audit_orders(orders).to_markdown("docs/data_audit.md", index=False)
+#code used to read the orders data and audit it, then save the audit report to a markdown file
+#orders = read_orders('data/raw/orders.csv')
+#audit_orders(orders).to_markdown("docs/data_audit.md", index=False)
