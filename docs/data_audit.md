@@ -1,24 +1,83 @@
-| shape      | dtypes                          | missing_values              |   duplicate_rows | numeric_summary                                                                                                                                                                           |
-|:-----------|:--------------------------------|:----------------------------|-----------------:|:------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| (4080, 21) | order_id                    str | order_id                  0 |               80 | order_hour  items_count  order_value_inr  delivery_distance_km  promised_eta_min  ...  customer_age  customer_tenure_days  orders_last_90d  avg_order_value_inr  refund_requested         |
-|            | customer_id                 str | customer_id               0 |                  | count  4080.000000  4080.000000      4080.000000           4080.000000       4080.000000  ...   3885.000000           4080.000000      4080.000000          4080.000000       4080.000000 |
-|            | order_date                  str | order_date                0 |                  | mean     17.283333     3.589216       397.343873              4.132034         36.512255  ...     40.797683            557.573529        10.912990           370.720343          0.106863 |
-|            | order_hour                int64 | order_hour                0 |                  | std       3.780392     1.583620       370.399715              2.368741          9.917178  ...     13.888690            293.421539         5.775062           184.174252          0.308977 |
-|            | city                        str | city                      0 |                  | min      10.000000     1.000000        95.000000              0.400000         15.000000  ...     18.000000              3.000000         1.000000           156.000000          0.000000 |
-|            | city_tier                   str | city_tier                 0 |                  | 25%      14.000000     2.000000       244.750000              2.400000         29.000000  ...     28.000000            417.750000         5.000000           262.000000          0.000000 |
-|            | cuisine_category            str | cuisine_category          0 |                  | 50%      18.000000     3.000000       312.000000              3.700000         35.000000  ...     41.000000            588.000000        13.000000           298.500000          0.000000 |
-|            | membership_level            str | membership_level          0 |                  | 75%      20.000000     5.000000       430.000000              5.400000         42.000000  ...     53.000000            755.000000        15.000000           355.000000          0.000000 |
-|            | payment_mode                str | payment_mode              0 |                  | max      23.000000     9.000000      8874.000000             14.000000         80.000000  ...     65.000000           1309.000000        22.000000           963.000000          1.000000 |
-|            | weather                     str | weather                   0 |                  |                                                                                                                                                                                           |
-|            | items_count               int64 | items_count               0 |                  | [8 rows x 12 columns]                                                                                                                                                                     |
-|            | order_value_inr           int64 | order_value_inr           0 |                  |                                                                                                                                                                                           |
-|            | delivery_distance_km    float64 | delivery_distance_km      0 |                  |                                                                                                                                                                                           |
-|            | promised_eta_min          int64 | promised_eta_min          0 |                  |                                                                                                                                                                                           |
-|            | actual_delivery_min       int64 | actual_delivery_min       0 |                  |                                                                                                                                                                                           |
-|            | restaurant_rating       float64 | restaurant_rating       169 |                  |                                                                                                                                                                                           |
-|            | customer_age            float64 | customer_age            195 |                  |                                                                                                                                                                                           |
-|            | customer_tenure_days      int64 | customer_tenure_days      0 |                  |                                                                                                                                                                                           |
-|            | orders_last_90d           int64 | orders_last_90d           0 |                  |                                                                                                                                                                                           |
-|            | avg_order_value_inr       int64 | avg_order_value_inr       0 |                  |                                                                                                                                                                                           |
-|            | refund_requested          int64 | refund_requested          0 |                  |                                                                                                                                                                                           |
-|            | dtype: object                   | dtype: int64                |                  |                                                                                                                                                                                           |
+#shape
+|    0 |   1 |
+|-----:|----:|
+| 4080 |  21 |
+#datatype
+|                      | dtypes   |
+|:---------------------|:---------|
+| order_id             | str      |
+| customer_id          | str      |
+| order_date           | str      |
+| order_hour           | int64    |
+| city                 | str      |
+| city_tier            | str      |
+| cuisine_category     | str      |
+| membership_level     | str      |
+| payment_mode         | str      |
+| weather              | str      |
+| items_count          | int64    |
+| order_value_inr      | int64    |
+| delivery_distance_km | float64  |
+| promised_eta_min     | int64    |
+| actual_delivery_min  | int64    |
+| restaurant_rating    | float64  |
+| customer_age         | float64  |
+| customer_tenure_days | int64    |
+| orders_last_90d      | int64    |
+| avg_order_value_inr  | int64    |
+| refund_requested     | int64    |
+
+#numbers of missing values
+|                      |   missing_values |
+|:---------------------|-----------------:|
+| order_id             |                0 |
+| customer_id          |                0 |
+| order_date           |                0 |
+| order_hour           |                0 |
+| city                 |                0 |
+| city_tier            |                0 |
+| cuisine_category     |                0 |
+| membership_level     |                0 |
+| payment_mode         |                0 |
+| weather              |                0 |
+| items_count          |                0 |
+| order_value_inr      |                0 |
+| delivery_distance_km |                0 |
+| promised_eta_min     |                0 |
+| actual_delivery_min  |                0 |
+| restaurant_rating    |              169 |
+| customer_age         |              195 |
+| customer_tenure_days |                0 |
+| orders_last_90d      |                0 |
+| avg_order_value_inr  |                0 |
+| refund_requested     |                0 |
+
+#duplicate rows
+|    |   duplicate_rows |
+|---:|-----------------:|
+|  0 |               80 |
+
+#numeric summary
+|                      |   count |       mean |        std |   min |    25% |   50% |   75% |   max |
+|:---------------------|--------:|-----------:|-----------:|------:|-------:|------:|------:|------:|
+| order_hour           |    4080 |  17.2833   |   3.78039  |  10   |  14    |  18   |  20   |    23 |
+| items_count          |    4080 |   3.58922  |   1.58362  |   1   |   2    |   3   |   5   |     9 |
+| order_value_inr      |    4080 | 397.344    | 370.4      |  95   | 244.75 | 312   | 430   |  8874 |
+| delivery_distance_km |    4080 |   4.13203  |   2.36874  |   0.4 |   2.4  |   3.7 |   5.4 |    14 |
+| promised_eta_min     |    4080 |  36.5123   |   9.91718  |  15   |  29    |  35   |  42   |    80 |
+| actual_delivery_min  |    4080 |  50.9583   |  18.8397   |  13   |  39    |  49   |  59   |   290 |
+| restaurant_rating    |    3911 |   4.08405  |   0.491884 |   2.5 |   3.7  |   4.1 |   4.4 |     5 |
+| customer_age         |    3885 |  40.7977   |  13.8887   |  18   |  28    |  41   |  53   |    65 |
+| customer_tenure_days |    4080 | 557.574    | 293.422    |   3   | 417.75 | 588   | 755   |  1309 |
+| orders_last_90d      |    4080 |  10.913    |   5.77506  |   1   |   5    |  13   |  15   |    22 |
+| avg_order_value_inr  |    4080 | 370.72     | 184.174    | 156   | 262    | 298.5 | 355   |   963 |
+| refund_requested     |    4080 |   0.106863 |   0.308977 |   0   |   0    |   0   |   0   |     1 |
+
+
+## Part A — Task 5: Data Cleaning Decisions
+
+- Missing `restaurant_rating` values were filled with the mean restaurant rating. This preserves the mean of the observed ratings.
+
+- Missing `customer_age` values were filled with the median customer age because the median is less affected by extreme values.
+
+- A Boolean column, `is_high_value_order`, was added to flag `order_value_inr` outliers detected using the IQR rule. The rows were not deleted because high-value orders may represent valid customer purchases.
