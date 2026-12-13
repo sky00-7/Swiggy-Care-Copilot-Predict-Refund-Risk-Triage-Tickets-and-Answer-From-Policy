@@ -81,3 +81,12 @@
 - Missing `customer_age` values were filled with the median customer age because the median is less affected by extreme values.
 
 - A Boolean column, `is_high_value_order`, was added to flag `order_value_inr` outliers detected using the IQR rule. The rows were not deleted because high-value orders may represent valid customer purchases.
+
+
+## Feature Engineering Decisions
+
+- `distance_band` bins `delivery_distance_km` (0.4 to 14.0 km) using edges `[0, 3, 6, 9, inf]` (`include_lowest=True`) with labels `near`, `medium`, `far`, and `very_far`, ensuring every row lands in a band.
+
+- Feature scaling is deferred to Part B modelling so the scaler is fitted only on the training split after train/test splitting, preventing test-set data leakage and keeping evaluation honest.
+
+- **Known simplification:** Part A cleaning statistics and Part B segmentation statistics are computed across all rows by design.

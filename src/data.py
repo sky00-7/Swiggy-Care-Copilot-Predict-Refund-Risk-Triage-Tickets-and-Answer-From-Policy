@@ -19,14 +19,16 @@ def audit_orders(df):
     }
 
 #code used to read the orders data and audit it, then save the audit report to a markdown file)
+
 orders = read_orders('data/raw/orders.csv')
 audit_orders= audit_orders(orders)
+'''
 pd.DataFrame([audit_orders["shape"]]).to_markdown("docs/data_audit.md", mode="w", index=False)
 pd.DataFrame(audit_orders["dtypes"], columns=["dtypes"]).to_markdown("docs/data_audit.md", mode="a")
 pd.DataFrame(audit_orders["missing_values"], columns=["missing_values"]).to_markdown("docs/data_audit.md", mode="a")
 pd.DataFrame([audit_orders["duplicate_rows"]], columns=["duplicate_rows"]).to_markdown("docs/data_audit.md", mode="a")
 audit_orders["numeric_summary"].to_markdown("docs/data_audit.md", mode="a")
-
+'''
 #write eda_findings.md file
 #print(orders[["order_value_inr", "delivery_distance_km","actual_delivery_min","restaurant_rating"]].describe())
 
@@ -67,7 +69,7 @@ def clean_orders(df):
     #drop duplicates
     new_df = df.drop_duplicates()
     #convet Order Date to datetime
-    new_df["order_date"] = pd.to_datetime(new_df["order_date"])
+    new_df["order_date"] = pd.to_datetime(new_df["order_date"],dayfirst=True)
     #fill missing values in restaurant_rating with the mean
     new_df["restaurant_rating"] = new_df["restaurant_rating"].fillna(new_df["restaurant_rating"].mean())
     #fill missing values in customer_age with median
@@ -83,7 +85,9 @@ def clean_orders(df):
 
 cleaned_orders = clean_orders(orders)
 #save the cleaned orders data to a new csv file
+'''
 cleaned_orders.to_csv(
     "data/processed/orders_clean.csv",
     index=False
 )
+'''
