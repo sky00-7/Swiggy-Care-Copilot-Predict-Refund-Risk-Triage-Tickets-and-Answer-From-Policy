@@ -10,6 +10,8 @@ From the repository root, create and activate a virtual environment if desired, 
 python -m pip install -r requirements.txt
 ```
 
+`tabulate` is included because Pandas uses it to generate the Markdown tables in the data-audit report.
+
 # How to reproduce
 
 Run these commands from the repository root, in order:
@@ -62,3 +64,4 @@ The source code, documentation templates, and application entry points are versi
 - Python 3.14.7
 - numpy 2.5.1
 - pandas 3.1.2
+- tabulate 0.10.0
