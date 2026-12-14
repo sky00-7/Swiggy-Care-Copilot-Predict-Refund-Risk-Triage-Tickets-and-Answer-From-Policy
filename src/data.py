@@ -84,7 +84,8 @@ def clean_orders(df):
     return new_df
 
 cleaned_orders = clean_orders(orders)
-#save the cleaned orders data to a new csv file
+#save the cleaned orders data to a new csv file.
+#running this again will overwrite the existing file, so be careful when running this code.
 '''
 cleaned_orders.to_csv(
     "data/processed/orders_clean.csv",
