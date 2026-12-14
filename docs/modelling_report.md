@@ -21,3 +21,12 @@ K = 3 is chosen because inertia drops sharply from 1,761.79 (K = 2) to 465.91 (K
 |         0 | New & Casual Buyers     |         366 |                   2.22 |                     325.95 |                       60.99 |              0.1141 |
 |         1 | Loyal Frequent Regulars |         412 |                  14    |                     278.58 |                      704.57 |              0.099  |
 |         2 | High-Value Spenders     |         270 |                   5.12 |                     740    |                      510.99 |              0.1278 |
+
+## Train / Test Split (80 / 20 Stratified on `refund_requested`)
+
+| `refund_requested` | `train_count` (80%) | `test_count` (20%) |
+|---:|---:|---:|
+| 0 | 2858 | 715 |
+| 1 | 342 | 85 |
+| **Total** | **3200** | **800** |
+| **Refund rate** | **10.688%** | **10.625%** |
