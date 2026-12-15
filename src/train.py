@@ -1,5 +1,6 @@
 import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
+from sklearn.inspection import permutation_importance
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import confusion_matrix, f1_score, precision_score, recall_score, roc_auc_score
 from sklearn.model_selection import GridSearchCV, RandomizedSearchCV, StratifiedKFold, cross_val_score, train_test_split
@@ -122,5 +123,46 @@ for threshold in [0.2, 0.3, 0.4, 0.5]:
 best_row = min(threshold_rows, key=lambda r: r["Cost (INR)"])
 best_threshold = best_row["Threshold"]
 
-print(pd.DataFrame(threshold_rows).to_markdown(index=False))
-print(f"\nCheapest threshold: {best_threshold} (Cost: INR {best_row['Cost (INR)']})")
+# Print threshold sweep table and cheapest threshold for Tuned XGBoost
+# print(pd.DataFrame(threshold_rows).to_markdown(index=False))
+# print(f"\nCheapest threshold: {best_threshold} (Cost: INR {best_row['Cost (INR)']})")
+
+# Regularization comparison: L2 vs L1 Logistic Regression (alpha=1.0, solver="liblinear")
+lr_l2 = make_pipeline(
+    StandardScaler(),
+    LogisticRegression(l1_ratio=0.0, alpha=1.0, solver="liblinear", max_iter=1000, random_state=42),
+)
+lr_l1 = make_pipeline(
+    StandardScaler(),
+    LogisticRegression(l1_ratio=1.0, alpha=1.0, solver="liblinear", max_iter=1000, random_state=42),
+)
+lr_l2.fit(x_train, y_train)
+lr_l1.fit(x_train, y_train)
+
+l2_coefs = lr_l2.named_steps["logisticregression"].coef_[0]
+l1_coefs = lr_l1.named_steps["logisticregression"].coef_[0]
+l1_zero_features = X.columns[l1_coefs == 0].tolist()
+
+print(f"Solver: liblinear | alpha=1.0 | Total features: {len(X.columns)}")
+print(f"L2 exact zero coefficients: {int((l2_coefs == 0).sum())}")
+print(f"L1 exact zero coefficients: {int((l1_coefs == 0).sum())}")
+print("Features removed by L1:", l1_zero_features)
+
+# Random Forest OOB score, top 10 impurity importances, and test-set permutation importance (roc_auc)
+rf_model = rf_search.best_estimator_
+print(f"\nRandom Forest OOB score: {rf_model.oob_score_:.4f}")
+
+perm = permutation_importance(
+    rf_model, x_test, y_test, scoring="roc_auc", n_repeats=10, random_state=42, n_jobs=-1
+)
+imp_df = (
+    pd.DataFrame({
+        "Feature": X.columns,
+        "Impurity Importance": rf_model.feature_importances_,
+        "Permutation Importance (ROC AUC)": perm.importances_mean,
+        "Perm Std": perm.importances_std,
+    })
+    .sort_values("Impurity Importance", ascending=False)
+    .head(10)
+)
+print(imp_df.to_markdown(index=False, floatfmt=".4f"))

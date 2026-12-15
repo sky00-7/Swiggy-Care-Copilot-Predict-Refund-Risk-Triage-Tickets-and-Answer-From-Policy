@@ -75,3 +75,43 @@ XGBoost best_params_: {'subsample': 0.85, 'n_estimators': 200, 'max_depth': 2, '
 
 - **Scoring & search:** Tuned with 5-fold stratified CV on `X_train` using `roc_auc` (threshold-independent ranking metric suited to the ~10.7% positive imbalance), comparing 36 grid combinations for Random Forest against `n_iter=20` randomized combinations for XGBoost.
 - **Champion:** **Tuned XGBoost** (`0.7740`), selected strictly by cross-validated `roc_auc` score (above Tuned Random Forest at `0.7641` and Logistic Regression at `0.7635`), not by test-set score.
+
+## Decision threshold with a cost
+
+|   Threshold |   TN |   FP |   FN |   TP |   Precision |   Recall |     F1 |   Cost (INR) |
+|------------:|-----:|-----:|-----:|-----:|------------:|---------:|-------:|-------------:|
+|         0.2 |  654 |   61 |   47 |   38 |      0.3838 |   0.4471 | 0.413  |         6555 |
+|         0.3 |  698 |   17 |   60 |   25 |      0.5952 |   0.2941 | 0.3937 |         7455 |
+|         0.4 |  711 |    4 |   65 |   20 |      0.8333 |   0.2353 | 0.367  |         7860 |
+|         0.5 |  714 |    1 |   67 |   18 |      0.9474 |   0.2118 | 0.3462 |         8055 |
+
+Cheapest threshold: 0.2 (Cost: INR 6555)
+
+## Regularization and Interpretation
+
+### L2 vs. L1 Logistic Regression (`StandardScaler`, `alpha=1.0`, `solver="liblinear"`)
+
+- **Solver used:** `liblinear` (required instead of `lbfgs`, which raises an error for L1 regularization; `l1_ratio=0.0` for L2, `l1_ratio=1.0` for L1).
+- **L2 exact zero coefficients:** `0` out of `36`
+- **L1 exact zero coefficients:** `8` out of `36`
+- **Features removed by L1:** `delivery_distance_km`, `promised_eta_min`, `value_per_item`, `cuisine_category_North Indian`, `payment_mode_Card`, `payment_mode_Wallet`, `segment_1`, `segment_2`
+
+### Random Forest Out-of-Bag Score & Top 10 Features
+
+- **Random Forest OOB score (`oob_score_`):** `0.9031`
+
+| Feature | Impurity Importance | Test Permutation Importance (`roc_auc`) | Perm Std |
+|:---|---:|---:|---:|
+| `delay_min` | 0.2283 | 0.0336 | 0.0142 |
+| `delay_ratio` | 0.2092 | 0.0457 | 0.0174 |
+| `actual_delivery_min` | 0.1869 | 0.0158 | 0.0070 |
+| `restaurant_rating` | 0.0496 | 0.0196 | 0.0082 |
+| `delivery_distance_km` | 0.0357 | -0.0016 | 0.0037 |
+| `order_hour` | 0.0308 | -0.0061 | 0.0033 |
+| `value_per_item` | 0.0294 | -0.0023 | 0.0023 |
+| `promised_eta_min` | 0.0288 | -0.0030 | 0.0029 |
+| `customer_tenure_days` | 0.0277 | 0.0010 | 0.0007 |
+| `avg_order_value_inr` | 0.0246 | -0.0017 | 0.0027 |
+
+- **Business sense:** Yes — the top four features (`delay_min`, `delay_ratio`, `actual_delivery_min`, and `restaurant_rating`) make clear business sense because late deliveries and lower-rated restaurants directly drive customer dissatisfaction and refund claims. The remaining six features reflect plausible order and customer context (`delivery_distance_km`, `order_hour`, `value_per_item`, `promised_eta_min`, `customer_tenure_days`, `avg_order_value_inr`), though their much smaller impurity scores indicate secondary influence.
+- **Features carrying no real signal (permutation importance on `x_test` with `scoring="roc_auc"`):** Only the top four features show meaningful positive `roc_auc` signal (`delay_ratio` `+0.0457`, `delay_min` `+0.0336`, `restaurant_rating` `+0.0196`, `actual_delivery_min` `+0.0158`); the remaining six — `order_hour` (`-0.0061`), `promised_eta_min` (`-0.0030`), `value_per_item` (`-0.0023`), `avg_order_value_inr` (`-0.0017`), `delivery_distance_km` (`-0.0016`), and `customer_tenure_days` (`+0.0010`) — carry no real out-of-sample signal (negative or near-zero within noise).
