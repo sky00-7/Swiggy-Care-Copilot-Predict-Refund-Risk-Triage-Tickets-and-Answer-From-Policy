@@ -1,7 +1,7 @@
 import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import f1_score, precision_score, recall_score, roc_auc_score
+from sklearn.metrics import confusion_matrix, f1_score, precision_score, recall_score, roc_auc_score
 from sklearn.model_selection import GridSearchCV, RandomizedSearchCV, StratifiedKFold, cross_val_score, train_test_split
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
@@ -11,7 +11,7 @@ df = pd.get_dummies(pd.read_csv("data/processed/orders_model.csv"), columns=["se
 X = df.drop(columns=["refund_requested"]).select_dtypes(include=["number", "bool"])
 y = df["refund_requested"]
 
-X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)
+x_train, x_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)
 
 cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
 models = {
@@ -22,11 +22,11 @@ models = {
 
 rows = []
 for name, model in models.items():
-    cv_scores = cross_val_score(model, X_train, y_train, cv=cv, scoring="roc_auc")
-    model.fit(X_train, y_train)
+    cv_scores = cross_val_score(model, x_train, y_train, cv=cv, scoring="roc_auc")
+    model.fit(x_train, y_train)
 
-    y_pred = model.predict(X_test)
-    y_prob = model.predict_proba(X_test)[:, 1]
+    y_pred = model.predict(x_test)
+    y_prob = model.predict_proba(x_test)[:, 1]
 
     cv_mean = cv_scores.mean()
     cv_std = cv_scores.std()
@@ -56,7 +56,7 @@ rf_search = GridSearchCV(
     scoring="roc_auc",
     n_jobs=-1,
 )
-rf_search.fit(X_train, y_train)
+rf_search.fit(x_train, y_train)
 
 xgb_param_dist = {
     "n_estimators": [100, 200, 300],
@@ -74,13 +74,13 @@ xgb_search = RandomizedSearchCV(
     random_state=42,
     n_jobs=-1,
 )
-xgb_search.fit(X_train, y_train)
+xgb_search.fit(x_train, y_train)
 
 tuned_rows = []
 for name, search in [("Tuned Random Forest (GridSearchCV)", rf_search), ("Tuned XGBoost (RandomizedSearchCV)", xgb_search)]:
     best_model = search.best_estimator_
-    y_pred = best_model.predict(X_test)
-    y_prob = best_model.predict_proba(X_test)[:, 1]
+    y_pred = best_model.predict(x_test)
+    y_prob = best_model.predict_proba(x_test)[:, 1]
     tuned_rows.append({
         "Model": name,
         "Combinations Evaluated": len(search.cv_results_["params"]),
@@ -96,3 +96,31 @@ for name, search in [("Tuned Random Forest (GridSearchCV)", rf_search), ("Tuned 
 # print(pd.DataFrame(tuned_rows).to_markdown(index=False))
 # print(f"\nRandom Forest best_params_: {rf_search.best_params_}")
 # print(f"XGBoost best_params_: {xgb_search.best_params_}")
+
+# Use the champion model (Tuned XGBoost from RandomizedSearchCV)
+champion = xgb_search.best_estimator_
+y_prob_champ = champion.predict_proba(x_test)[:, 1]
+
+# Evaluate champion across probability thresholds using INR 15/FP and INR 120/FN
+threshold_rows = []
+for threshold in [0.2, 0.3, 0.4, 0.5]:
+    y_pred_t = (y_prob_champ >= threshold).astype(int)
+    tn, fp, fn, tp = confusion_matrix(y_test, y_pred_t).ravel()
+    total_cost = 15 * fp + 120 * fn
+    threshold_rows.append({
+        "Threshold": threshold,
+        "TN": int(tn),
+        "FP": int(fp),
+        "FN": int(fn),
+        "TP": int(tp),
+        "Precision": round(precision_score(y_test, y_pred_t), 4),
+        "Recall": round(recall_score(y_test, y_pred_t), 4),
+        "F1": round(f1_score(y_test, y_pred_t), 4),
+        "Cost (INR)": int(total_cost),
+    })
+
+best_row = min(threshold_rows, key=lambda r: r["Cost (INR)"])
+best_threshold = best_row["Threshold"]
+
+print(pd.DataFrame(threshold_rows).to_markdown(index=False))
+print(f"\nCheapest threshold: {best_threshold} (Cost: INR {best_row['Cost (INR)']})")
