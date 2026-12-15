@@ -1,3 +1,6 @@
+from pathlib import Path
+
+import joblib
 import pandas as pd
 from sklearn.cluster import KMeans
 from sklearn.metrics import silhouette_score
@@ -69,6 +72,10 @@ profile_df = build_profile_table(customers_df, orders_model)
 
 customer_segments.to_csv("data/processed/customer_segments.csv", index=False)
 orders_model.to_csv("data/processed/orders_model.csv", index=False)
+
+segmenter_path = Path(__file__).resolve().parent.parent / "models" / "segmenter.pkl"
+segmenter_path.parent.mkdir(parents=True, exist_ok=True)
+joblib.dump(pipeline, segmenter_path)
 
 # To generate a markdown report.
 #metrics_df.to_markdown("docs/modelling_report.md", mode="w", index=False)
