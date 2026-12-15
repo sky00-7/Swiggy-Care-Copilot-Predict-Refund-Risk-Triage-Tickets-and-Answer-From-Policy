@@ -48,3 +48,30 @@ Because `refund_requested` is heavily imbalanced (`89.38%` non-refunds vs `10.62
 - **Recall:** `0.2118`
 - **F1:** `0.3429`
 - **ROC AUC:** `0.7903`
+
+## Model Comparison & 5-Fold Stratified Cross-Validation
+
+| Model               |   Test Precision |   Test Recall |   Test F1 |   Test ROC AUC |   5-Fold CV ROC AUC Mean |   5-Fold CV ROC AUC Std |
+|:--------------------|-----------------:|--------------:|----------:|---------------:|-------------------------:|------------------------:|
+| Logistic Regression |           0.9    |        0.2118 |    0.3429 |         0.7903 |                   0.7635 |                  0.0245 |
+| Random Forest       |           0.9412 |        0.1882 |    0.3137 |         0.7401 |                   0.7286 |                  0.0191 |
+| XGBoost             |           0.6071 |        0.2    |    0.3009 |         0.7069 |                   0.7034 |                  0.0315 |
+
+### Overfitting Check (Training ROC AUC vs. 5-Fold CV Mean ROC AUC)
+
+- **Logistic Regression:** Does **not** suggest meaningful overfitting — training ROC AUC (`0.7866`) exceeds CV mean ROC AUC (`0.7635`) by `0.0231`.
+- **Random Forest:** **Yes**, strongly suggests overfitting — training ROC AUC (`1.0000`) exceeds CV mean ROC AUC (`0.7286`) by `0.2714`.
+- **XGBoost:** **Yes**, strongly suggests overfitting — training ROC AUC (`1.0000`) exceeds CV mean ROC AUC (`0.7034`) by `0.2966`.
+
+## Hyperparameter Tuning (5-Fold Stratified CV, `roc_auc`)
+
+| Model                              |   Combinations Evaluated |   CV ROC AUC (best_score_) |   Test Precision |   Test Recall |   Test F1 |   Test ROC AUC |
+|:-----------------------------------|-------------------------:|---------------------------:|-----------------:|--------------:|----------:|---------------:|
+| Tuned Random Forest (GridSearchCV) |                       36 |                     0.7641 |           1      |        0.1765 |    0.3    |         0.7774 |
+| Tuned XGBoost (RandomizedSearchCV) |                       20 |                     0.774  |           0.9474 |        0.2118 |    0.3462 |         0.7955 |
+
+Random Forest best_params_: {'max_depth': 6, 'min_samples_leaf': 5, 'n_estimators': 300}
+XGBoost best_params_: {'subsample': 0.85, 'n_estimators': 200, 'max_depth': 2, 'learning_rate': 0.02, 'colsample_bytree': 0.85}
+
+- **Scoring & search:** Tuned with 5-fold stratified CV on `X_train` using `roc_auc` (threshold-independent ranking metric suited to the ~10.7% positive imbalance), comparing 36 grid combinations for Random Forest against `n_iter=20` randomized combinations for XGBoost.
+- **Champion:** **Tuned XGBoost** (`0.7740`), selected strictly by cross-validated `roc_auc` score (above Tuned Random Forest at `0.7641` and Logistic Regression at `0.7635`), not by test-set score.
