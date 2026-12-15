@@ -1,3 +1,7 @@
+from datetime import date
+from pathlib import Path
+
+import joblib
 import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.inspection import permutation_importance
@@ -143,14 +147,16 @@ l2_coefs = lr_l2.named_steps["logisticregression"].coef_[0]
 l1_coefs = lr_l1.named_steps["logisticregression"].coef_[0]
 l1_zero_features = X.columns[l1_coefs == 0].tolist()
 
-print(f"Solver: liblinear | alpha=1.0 | Total features: {len(X.columns)}")
-print(f"L2 exact zero coefficients: {int((l2_coefs == 0).sum())}")
-print(f"L1 exact zero coefficients: {int((l1_coefs == 0).sum())}")
-print("Features removed by L1:", l1_zero_features)
+# Print L2 vs L1 regularization comparison
+# print(f"Solver: liblinear | alpha=1.0 | Total features: {len(X.columns)}")
+# print(f"L2 exact zero coefficients: {int((l2_coefs == 0).sum())}")
+# print(f"L1 exact zero coefficients: {int((l1_coefs == 0).sum())}")
+# print("Features removed by L1:", l1_zero_features)
 
 # Random Forest OOB score, top 10 impurity importances, and test-set permutation importance (roc_auc)
 rf_model = rf_search.best_estimator_
-print(f"\nRandom Forest OOB score: {rf_model.oob_score_:.4f}")
+# Print Random Forest OOB score
+# print(f"\nRandom Forest OOB score: {rf_model.oob_score_:.4f}")
 
 perm = permutation_importance(
     rf_model, x_test, y_test, scoring="roc_auc", n_repeats=10, random_state=42, n_jobs=-1
@@ -165,4 +171,46 @@ imp_df = (
     .sort_values("Impurity Importance", ascending=False)
     .head(10)
 )
-print(imp_df.to_markdown(index=False, floatfmt=".4f"))
+# Print top 10 Random Forest impurity and permutation importances
+# print(imp_df.to_markdown(index=False, floatfmt=".4f"))
+
+# Save best untuned baseline (v1) and tuned champion (v2) with joblib, and update model_registry.md
+root_dir = Path(__file__).resolve().parent.parent
+models_dir = root_dir / "models"
+models_dir.mkdir(parents=True, exist_ok=True)
+
+best_baseline_row = max(rows, key=lambda r: r["5-Fold CV ROC AUC Mean"])
+best_baseline_name = best_baseline_row["Model"]
+best_baseline_model = models[best_baseline_name]
+
+v1_path = models_dir / "model_v1.pkl"
+v2_path = models_dir / "model_v2.pkl"
+joblib.dump(best_baseline_model, v1_path)
+joblib.dump(champion, v2_path)
+
+champ_y_pred = champion.predict(x_test)
+champ_y_prob = champion.predict_proba(x_test)[:, 1]
+today_str = date.today().isoformat()
+
+registry_df = pd.DataFrame([
+    {
+        "File Name": "models/model_v1.pkl",
+        "Training Data File": "data/processed/orders_model.csv",
+        "Model Type": f"{best_baseline_name} (StandardScaler pipeline)",
+        "Key Hyperparameters": "random_state=42, max_iter=1000",
+        "Test ROC AUC": best_baseline_row["Test ROC AUC"],
+        "Test F1": best_baseline_row["Test F1"],
+        "Date": today_str,
+    },
+    {
+        "File Name": "models/model_v2.pkl",
+        "Training Data File": "data/processed/orders_model.csv",
+        "Model Type": "XGBClassifier (RandomizedSearchCV champion)",
+        "Key Hyperparameters": ", ".join(f"{k}={v}" for k, v in sorted(xgb_search.best_params_.items())),
+        "Test ROC AUC": round(roc_auc_score(y_test, champ_y_prob), 4),
+        "Test F1": round(f1_score(y_test, champ_y_pred), 4),
+        "Date": today_str,
+    },
+])
+registry_path = models_dir / "model_registry.md"
+registry_path.write_text("# Model Registry\n\n" + registry_df.to_markdown(index=False) + "\n", encoding="utf-8")

@@ -39,6 +39,7 @@ def build_features(df):
     return new_df
 
 
-cleaned_orders = pd.read_csv("data/processed/orders_clean.csv")
-features_df = build_features(cleaned_orders)
-features_df.to_csv("data/processed/orders_features.csv", index=False)
+if __name__ == "__main__":
+    cleaned_orders = pd.read_csv("data/processed/orders_clean.csv")
+    features_df = build_features(cleaned_orders)
+    features_df.to_csv("data/processed/orders_features.csv", index=False)

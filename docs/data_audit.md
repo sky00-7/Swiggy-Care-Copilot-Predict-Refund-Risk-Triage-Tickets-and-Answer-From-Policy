@@ -87,6 +87,8 @@
 
 - `distance_band` bins `delivery_distance_km` (0.4 to 14.0 km) using edges `[0, 3, 6, 9, inf]` (`include_lowest=True`) with labels `near`, `medium`, `far`, and `very_far`, ensuring every row lands in a band.
 
+- `membership_level_code` uses an explicit ordinal mapping (`Basic=0`, `Silver=1`, `Gold=2`) because alphabetical integer encoding would assign `Basic=0`, `Gold=1`, `Silver=2` and wrongly rank `Gold` below `Silver`. Using the explicit tier order preserves the true progression `Basic < Silver < Gold` so downstream models interpret higher numbers as higher membership tiers.
+
 - Feature scaling is deferred to Part B modelling so the scaler is fitted only on the training split after train/test splitting, preventing test-set data leakage and keeping evaluation honest.
 
 - **Known simplification:** Part A cleaning statistics and Part B segmentation statistics are computed across all rows by design.
