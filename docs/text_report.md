@@ -81,4 +81,84 @@ Ticket counts across all six categories in `data/raw/tickets.csv` (900 total tic
 | food_quality          |     150 |
 | **Total**             | **900** |
 
+## Classifier 1: TF-IDF + Logistic Regression
+
+- **Train / Test Split:** 80 / 20 stratified on `category` (`random_state=42`) — **720** training tickets (`120` per class) and **180** held-out test tickets (`30` per class).
+- **Pipeline & Leakage Control:** `TfidfVectorizer` + `LogisticRegression(max_iter=1000, random_state=42)` fitted strictly on preprocessed training tickets (`preprocess`), then evaluated on the test split.
+- **Saved Model:** `models/ticket_tfidf_v1.pkl`
+- **Macro-F1 (Test Set):** `0.9388`
+
+### Per-Class Test Metrics
+
+| Category              | Precision | Recall |     F1 | Support |
+|:----------------------|----------:|-------:|-------:|--------:|
+| app_or_account        |    0.9062 | 0.9667 | 0.9355 |      30 |
+| food_quality          |    1.0000 | 0.9000 | 0.9474 |      30 |
+| late_delivery         |    0.9355 | 0.9667 | 0.9508 |      30 |
+| payment_failure       |    0.9355 | 0.9667 | 0.9508 |      30 |
+| refund_status         |    0.9310 | 0.9000 | 0.9153 |      30 |
+| wrong_or_missing_item |    0.9333 | 0.9333 | 0.9333 |      30 |
+
+### 6 x 6 Confusion Matrix (Test Set)
+
+|                               | Pred: app_or_account | Pred: food_quality | Pred: late_delivery | Pred: payment_failure | Pred: refund_status | Pred: wrong_or_missing_item |
+|:------------------------------|---------------------:|-------------------:|--------------------:|----------------------:|--------------------:|----------------------------:|
+| Actual: app_or_account        |                   29 |                  0 |                   0 |                     1 |                   0 |                           0 |
+| Actual: food_quality          |                    1 |                 27 |                   0 |                     0 |                   1 |                           1 |
+| Actual: late_delivery         |                    1 |                  0 |                  29 |                     0 |                   0 |                           0 |
+| Actual: payment_failure       |                    0 |                  0 |                   1 |                    29 |                   0 |                           0 |
+| Actual: refund_status         |                    1 |                  0 |                   0 |                     1 |                  27 |                           1 |
+| Actual: wrong_or_missing_item |                    0 |                  0 |                   1 |                     0 |                   1 |                          28 |
+
+## Classifier 2: Sentence Embeddings + PyTorch MLP
+
+- **Embeddings:** Lightly cleaned tickets (`clean_text`, no stop-word removal or lemmatization) encoded with `all-MiniLM-L6-v2` (`assert embeddings.shape[1] == 384` verified across `(900, 384)`).
+- **Split:** Identical 80 / 20 stratified split (`random_state=42`: `720` train / `180` test).
+- **Architecture:** `nn.Linear(384, 128)` → `nn.ReLU()` → `nn.Dropout(0.3)` → `nn.Linear(128, 6)` outputting raw logits (`torch.manual_seed(42)`).
+- **Loss & Optimizer:** `nn.CrossEntropyLoss()` on raw logits and integer class indices; `AdamW` with learning rate `0.001` (`1e-3`) for `120` epochs using the five-step loop (`zero_grad` → forward pass → loss → `backward` → `step`).
+- **Regularization (`Dropout(0.3)` + `AdamW` `weight_decay=0.01`):** Dropping 30% of hidden activations during training plus decoupled L2 weight decay prevents the 384-dim network from memorizing the 720 training tickets or overfitting secondary `"also ..."` distractor clauses; `model.eval()` disables dropout for deterministic test inference.
+- **Saved Weights:** `models/ticket_mlp_v1.pt`
+- **Macro-F1 (Test Set):** `0.9612`
+
+### Training Loss (Every 10 Epochs)
+
+| Epoch | Training Loss |
+|------:|--------------:|
+|    10 |        1.6915 |
+|    20 |        1.5240 |
+|    30 |        1.3014 |
+|    40 |        1.0491 |
+|    50 |        0.7928 |
+|    60 |        0.5852 |
+|    70 |        0.4278 |
+|    80 |        0.3355 |
+|    90 |        0.2653 |
+|   100 |        0.2190 |
+|   110 |        0.1937 |
+|   120 |        0.1672 |
+
+### Per-Class Test Metrics
+
+| Category              | Precision | Recall |     F1 | Support |
+|:----------------------|----------:|-------:|-------:|--------:|
+| app_or_account        |    0.9091 | 1.0000 | 0.9524 |      30 |
+| food_quality          |    1.0000 | 0.9333 | 0.9655 |      30 |
+| late_delivery         |    0.9655 | 0.9333 | 0.9492 |      30 |
+| payment_failure       |    1.0000 | 1.0000 | 1.0000 |      30 |
+| refund_status         |    0.9333 | 0.9333 | 0.9333 |      30 |
+| wrong_or_missing_item |    0.9667 | 0.9667 | 0.9667 |      30 |
+
+### 6 x 6 Confusion Matrix (Test Set)
+
+|                               | Pred: app_or_account | Pred: food_quality | Pred: late_delivery | Pred: payment_failure | Pred: refund_status | Pred: wrong_or_missing_item |
+|:------------------------------|---------------------:|-------------------:|--------------------:|----------------------:|--------------------:|----------------------------:|
+| Actual: app_or_account        |                   30 |                  0 |                   0 |                     0 |                   0 |                           0 |
+| Actual: food_quality          |                    1 |                 28 |                   0 |                     0 |                   1 |                           0 |
+| Actual: late_delivery         |                    1 |                  0 |                  28 |                     0 |                   1 |                           0 |
+| Actual: payment_failure       |                    0 |                  0 |                   0 |                    30 |                   0 |                           0 |
+| Actual: refund_status         |                    1 |                  0 |                   0 |                     0 |                  28 |                           1 |
+| Actual: wrong_or_missing_item |                    0 |                  0 |                   1 |                     0 |                   0 |                          29 |
+
+
+
 
