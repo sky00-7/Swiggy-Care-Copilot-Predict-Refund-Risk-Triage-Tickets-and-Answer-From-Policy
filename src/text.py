@@ -32,6 +32,7 @@ TICKET_CATEGORIES = (
     "wrong_or_missing_item",
 )
 _EMBEDDER_CACHE: dict[str, SentenceTransformer] = {}
+_MLP_CACHE: dict[str, "TicketClassifierMLP"] = {}
 
 URL_RE = re.compile(r"https?://\S+|www\.\S+")
 ORDER_REF_RE = re.compile(r"(?:\border\s+)?#?\bord\d+\b")
@@ -308,20 +309,44 @@ def load_mlp_classifier(model_path: Path | str = MLP_MODEL_PATH) -> TicketClassi
     return model
 
 
-def predict_mlp_batch(texts, model: TicketClassifierMLP | None = None, labels: tuple[str, ...] = TICKET_CATEGORIES) -> list[str]:
-    """Lightly clean and encode texts, then predict category labels in evaluation mode."""
-    clf = model if model is not None else load_mlp_classifier()
+def _get_cached_mlp(model_path: Path | str = MLP_MODEL_PATH) -> TicketClassifierMLP:
+    """Load and cache saved PyTorch MLP weights in evaluation mode."""
+    key = str(Path(model_path).resolve())
+    if key not in _MLP_CACHE:
+        _MLP_CACHE[key] = load_mlp_classifier(model_path)
+    return _MLP_CACHE[key]
+
+
+def _predict_mlp_probs(texts, model: TicketClassifierMLP | None = None) -> torch.Tensor:
+    """Lightly clean, encode, and compute softmax class probabilities in evaluation mode."""
+    clf = model if model is not None else _get_cached_mlp()
     clf.eval()
     emb = encode_texts(clean_documents(texts))
     with torch.no_grad():
         logits = clf(torch.tensor(emb, dtype=torch.float32))
-        indices = logits.argmax(dim=1).tolist()
-    return [labels[idx] for idx in indices]
+        return torch.softmax(logits, dim=1)
+
+
+def predict_mlp_batch(texts, model: TicketClassifierMLP | None = None, labels: tuple[str, ...] = TICKET_CATEGORIES) -> list[str]:
+    """Lightly clean and encode texts, then predict category labels in evaluation mode."""
+    probs = _predict_mlp_probs(texts, model=model)
+    return [labels[idx] for idx in probs.argmax(dim=1).tolist()]
+
+
+def classify_ticket(
+    text: str,
+    model: TicketClassifierMLP | None = None,
+    labels: tuple[str, ...] = TICKET_CATEGORIES,
+) -> tuple[str, float]:
+    """Classify an incoming message using the chosen Classifier 2 MLP, returning (category, confidence)."""
+    probs = _predict_mlp_probs([text], model=model)[0]
+    best_idx = int(probs.argmax().item())
+    return str(labels[best_idx]), float(probs[best_idx].item())
 
 
 def predict_ticket_mlp(text: str, model: TicketClassifierMLP | None = None) -> str:
     """Predict a single incoming ticket category using the PyTorch MLP."""
-    return predict_mlp_batch([text], model=model)[0]
+    return classify_ticket(text, model=model)[0]
 
 
 # this code print five original tickets alongside their clean_text and preprocess outputs
@@ -393,17 +418,54 @@ print(f"Macro-F1: {macro_f1:.4f}")
 print(cm_df.to_markdown())
 '''
 
-# this code print Classifier 2 (all-MiniLM-L6-v2 embeddings + PyTorch MLP) training loss every 10 epochs, per-class metrics, macro-F1, and 6x6 confusion matrix, and save models/ticket_mlp_v1.pt
+# this code print Classifier 2 (all-MiniLM-L6-v2 embeddings + PyTorch MLP) training loss every 10 epochs, train-vs-test metrics, macro-F1, and 6x6 confusion matrix, and save models/ticket_mlp_v1.pt
 '''
 tickets_df = load_tickets()
 all_embeddings = encode_texts(clean_documents(tickets_df["ticket_text"]))
 assert all_embeddings.shape == (len(tickets_df), 384)
 x_train, x_test, y_train, y_test = split_tickets(tickets_df)
 mlp_v1, loss_history = train_mlp_classifier(x_train, y_train)
+y_pred_train_mlp = predict_mlp_batch(x_train, model=mlp_v1)
 y_pred_mlp = predict_mlp_batch(x_test, model=mlp_v1)
+_, train_macro_f1_mlp, _ = evaluate_ticket_classifier(y_train, y_pred_train_mlp, labels=list(TICKET_CATEGORIES))
 metrics_mlp_df, macro_f1_mlp, cm_mlp_df = evaluate_ticket_classifier(y_test, y_pred_mlp, labels=list(TICKET_CATEGORIES))
 print(pd.DataFrame(loss_history).to_markdown(index=False))
 print(metrics_mlp_df.to_markdown(index=False))
-print(f"Macro-F1: {macro_f1_mlp:.4f}")
+print(f"Train Macro-F1: {train_macro_f1_mlp:.4f} | Test Macro-F1: {macro_f1_mlp:.4f}")
 print(cm_mlp_df.to_markdown())
+'''
+
+# this code print Classifier 1 vs Classifier 2 comparison table and all Classifier 2 test misclassifications
+'''
+tickets_df = load_tickets()
+_, x_test, _, y_test = split_tickets(tickets_df)
+labels = list(TICKET_CATEGORIES)
+
+clf1 = load_tfidf_classifier()
+pred1 = clf1.predict(preprocess_documents(x_test))
+m1, mf1_1, _ = evaluate_ticket_classifier(y_test, pred1, labels=labels)
+
+mlp = load_mlp_classifier()
+pred2 = predict_mlp_batch(x_test, model=mlp, labels=TICKET_CATEGORIES)
+m2, mf1_2, _ = evaluate_ticket_classifier(y_test, pred2, labels=labels)
+
+comp_df = pd.DataFrame({
+    "Metric / Category": labels + ["Macro-F1"],
+    "Classifier 1 (TF-IDF + LR)": m1["F1"].tolist() + [round(mf1_1, 4)],
+    "Classifier 2 (MiniLM + MLP)": m2["F1"].tolist() + [round(mf1_2, 4)],
+})
+print(comp_df.to_markdown(index=False))
+
+err_rows = [
+    {
+        "Ticket ID": tickets_df.loc[idx, "ticket_id"],
+        "Ticket Text": txt,
+        "True Category": yt,
+        "Predicted Category": yp,
+        "Classifier": "Classifier 2 (MiniLM + MLP)",
+    }
+    for idx, txt, yt, yp in zip(x_test.index, x_test, y_test, pred2)
+    if yt != yp
+]
+print(pd.DataFrame(err_rows).to_markdown(index=False))
 '''

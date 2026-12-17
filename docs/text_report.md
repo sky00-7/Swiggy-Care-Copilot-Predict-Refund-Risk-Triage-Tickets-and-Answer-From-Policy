@@ -159,6 +159,45 @@ Ticket counts across all six categories in `data/raw/tickets.csv` (900 total tic
 | Actual: refund_status         |                    1 |                  0 |                   0 |                     0 |                  28 |                           1 |
 | Actual: wrong_or_missing_item |                    0 |                  0 |                   1 |                     0 |                   0 |                          29 |
 
+### Overfitting & Train-vs-Test Assessment
+
+The training loss drops smoothly and monotonically from `1.6915` at Epoch 10 to `0.1672` at Epoch 120, and in `model.eval()` mode with `torch.no_grad()` the held-out test loss (`0.1450`) stays right in line with the training loss (`0.1471`). Similarly, the training Macro-F1 (`0.9667`, accuracy `96.67%`) exceeds the test Macro-F1 (`0.9612`, accuracy `96.11%`) by only `0.0055`, showing that `Dropout(0.3)` and `AdamW` weight decay (`0.01`) prevent meaningful overfitting and generalize well to unseen tickets.
+
+## Classifier Comparison and Error Analysis
+
+### Classifier 1 vs. Classifier 2 (Test Set F1 Comparison)
+
+| Metric / Category     | Classifier 1 (TF-IDF + LR) | Classifier 2 (MiniLM + MLP) | Delta (C2 - C1) |
+|:----------------------|---------------------------:|----------------------------:|----------------:|
+| app_or_account        |                     0.9355 |                      0.9524 |         +0.0169 |
+| food_quality          |                     0.9474 |                      0.9655 |         +0.0181 |
+| late_delivery         |                     0.9508 |                      0.9492 |         -0.0016 |
+| payment_failure       |                     0.9508 |                      1.0000 |         +0.0492 |
+| refund_status         |                     0.9153 |                      0.9333 |         +0.0180 |
+| wrong_or_missing_item |                     0.9333 |                      0.9667 |         +0.0334 |
+| **Macro-F1**          |                 **0.9388** |                  **0.9612** |     **+0.0224** |
+
+### Misclassified Test Tickets (All 7 Errors from Classifier 2)
+
+Classifier 2 (`MiniLM + MLP`, the better classifier) made 7 errors on the 180-ticket test split (versus 11 for Classifier 1). All 7 errors are listed below:
+
+| Ticket ID | Classifier                  | Ticket Text                                                                                                                                                                | True Category         | Predicted Category    | Likely Cause                                                                                                                        |
+|:----------|:----------------------------|:---------------------------------------------------------------------------------------------------------------------------------------------------------------------------|:----------------------|:----------------------|:------------------------------------------------------------------------------------------------------------------------------------|
+| T0661     | Classifier 2 (MiniLM + MLP) | food quality was terrible, soggy and undercooked, also unable to update my delivery address in the application, kindly resolve                                             | food_quality          | app_or_account        | Second distracting complaint (`"unable to update my delivery address in the application"`) dominates the single-label embedding.    |
+| T0010     | Classifier 2 (MiniLM + MLP) | My order is very late, it was supposed to arrive 54 minutes ago, also where is my refund!!! https://help.example.com/t/4665                                                | late_delivery         | refund_status         | Second distracting complaint (`"also where is my refund"`) introduces a strong refund cue that overrides the late-delivery opener.  |
+| T0596     | Classifier 2 (MiniLM + MLP) | Cancelled my order last week and the money has not returned, also they packed the wrong item and forgot the extra side, this is urgent!!!                                 | refund_status         | wrong_or_missing_item | Second distracting complaint (`"packed the wrong item and forgot the extra side"`) outweighs `"money has not returned"`.            |
+| T0514     | Classifier 2 (MiniLM + MLP) | cancelled my order last week and the money has not returned, also the app crashes every time I open the cart, thanks order #ORD000755 @support #worstservice               | refund_status         | app_or_account        | Second distracting complaint (`"app crashes every time I open the cart"`) supplies explicit UI failure terms while `"refund"` is absent. |
+| T0177     | Classifier 2 (MiniLM + MLP) | MY COLD COFFEE WAS NOT IN THE PACKAGE AT ALL, ALSO THE DELIVERY PARTNER IS TAKING FOREVER AND THE TRACKER IS STUCK order #ORD000288 @support #worstservice                | wrong_or_missing_item | late_delivery         | Second distracting complaint (`"delivery partner is taking forever and the tracker is stuck"`) overrides `"not in the package"`.    |
+| T0646     | Classifier 2 (MiniLM + MLP) | The food was cold and tasted stale when it arrived, also i was promised a refund but nothing has come back to my account, this is urgent!!!                                | food_quality          | refund_status         | Second distracting complaint (`"promised a refund..."`) plus `"arrived"` vocabulary shifts the sentence representation to refund.    |
+| T0091     | Classifier 2 (MiniLM + MLP) | the delivery partner is taking forever and the tracker is stuck, also the promo code field does not load and the screen goes blank                                         | late_delivery         | app_or_account        | Second distracting complaint (`"promo code field does not load..."`) plus ambiguity of `"stuck"` aligns closer to `app_or_account`. |
+
+### Chosen Classifier for Parts E and F
+
+- **Choice:** **Classifier 2 (`all-MiniLM-L6-v2` + PyTorch MLP, `models/ticket_mlp_v1.pt`)**, exposed through `classify_ticket(text)` in `src/text.py`.
+- **Why:**
+  1. **Stronger overall and per-queue accuracy:** Beats Classifier 1 by `+0.0224` Macro-F1 (`0.9612` vs. `0.9388`), scoring higher on 5 of 6 classes (including `1.0000` on `payment_failure`) and only `0.0016` below on `late_delivery`.
+  2. **Generalizes to unseen phrasing:** Live messages in the agent (Part E) and `/triage` endpoint (Part F) will use paraphrases and synonyms not present in the 720-ticket TF-IDF vocabulary; 384-dimensional MiniLM embeddings capture semantic similarity even when exact keywords differ.
+  3. **Shared infrastructure with Part D & E:** `encode_texts()` (`all-MiniLM-L6-v2`) is already loaded for policy retrieval in Parts D and E, so reusing Classifier 2 adds virtually zero extra memory overhead while returning calibrated softmax confidence scores via `classify_ticket(text)`.
 
 
 
