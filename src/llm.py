@@ -181,3 +181,58 @@ for label, queries in [("In-scope", in_scope), ("Out-of-scope", out_of_scope)]:
         hit = retrieve(q, k=1)[0]
         print(f"{hit['score']:.4f} | {hit['chunk_id']} | {q} -> {answer(q)}")
 '''
+
+# this code print hallucination check table (12 in-scope + 3 out-of-scope queries, top-1 scores, MIN_SCORE, and pass counts)
+'''
+import pandas as pd
+
+eval_queries = [
+    ("Q01", "In-scope", "My food reached after an hour, do I get anything for the wait?", "P01"),
+    ("Q02", "In-scope", "How long until the money is back in my bank account after cancelling?", "P02"),
+    ("Q03", "In-scope", "They forgot to include my raita", "P03"),
+    ("Q04", "In-scope", "The biryani was stone cold and soggy when it arrived", "P04"),
+    ("Q05", "In-scope", "Amount debited from my UPI but the order did not go through", "P05"),
+    ("Q06", "In-scope", "Can I pay by cash for a 3000 rupee order?", "P06"),
+    ("Q07", "In-scope", "I changed my mind right after placing the order, any charge?", "P07"),
+    ("Q08", "In-scope", "Can I use two coupons together?", "P08"),
+    ("Q09", "In-scope", "I got a new SIM and need to update my registered number", "P09"),
+    ("Q10", "In-scope", "The app freezes whenever I open the cart", "P10"),
+    ("Q11", "In-scope", "Do Gold members pay delivery fee on small orders?", "P11"),
+    ("Q12", "In-scope", "Nobody solved my issue for three days, who do I talk to?", "P12"),
+    ("OOS1", "Out-of-scope", "What is the capital of Australia?", "Refusal"),
+    ("OOS2", "Out-of-scope", "Recommend a good laptop under 60000 rupees", "Refusal"),
+    ("OOS3", "Out-of-scope", "How do I invest in mutual funds?", "Refusal"),
+]
+
+rows = []
+in_ok = 0
+in_refused = 0
+oos_ok = 0
+for qid, qtype, q, expected in eval_queries:
+    top1 = retrieve(q, k=1)[0]
+    ans = answer(q)
+    if qtype == "Out-of-scope":
+        passed = ans == REFUSAL_TEXT
+        oos_ok += int(passed)
+        actual = "Refusal" if passed else ans.split()[-1].strip("[]")
+    else:
+        actual = "Refusal" if ans == REFUSAL_TEXT else ans.split()[-1].strip("[]")
+        in_refused += int(ans == REFUSAL_TEXT)
+        passed = actual == expected
+        in_ok += int(passed)
+    rows.append({
+        "#": qid,
+        "Type": qtype,
+        "Question": q,
+        "Top-1 Score": round(top1["score"], 4),
+        "Expected": expected,
+        "Returned": actual,
+        "Pass": "Yes" if passed else "No",
+    })
+
+print(pd.DataFrame(rows).to_markdown(index=False))
+print(f"\nMIN_SCORE: {MIN_SCORE}")
+print(f"In-scope correct policy ID: {in_ok}/12")
+print(f"In-scope wrongly refused: {in_refused}/12")
+print(f"Out-of-scope correctly refused: {oos_ok}/3")
+'''
