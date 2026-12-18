@@ -159,7 +159,7 @@ Cheapest threshold: 0.2 (Cost: INR 6555)
 | Tier-2      |      166 |               18 |                  0.1807 |   0.5    |      0.3    |
 
 - **Absolute gaps (`|Metro - Tier-2|`, indicative only since `Tier-2` has only `18` positive test orders):**
-  - **Predicted Risky Share (Demographic Parity) gap:** `0.0719` — borderline/not ideal (`Tier-2` is flagged ~1.66× as often despite nearly identical base rates of `10.84%` vs. `10.57%`).
-  - **Recall (Equalized Odds) gap:** `0.0672` — acceptable (~1 order difference out of `18`, and `Tier-2` is not under-detected).
-  - **Precision gap:** `0.1203` — not acceptable if sustained (`70%` of `Tier-2` flags are false alarms vs. `58%` in `Metro`).
+- **Predicted Risky Share (Demographic Parity) gap:** `0.0719` — borderline/not ideal (`Tier-2` is flagged ~1.66× as often despite nearly identical base rates of `10.84%` vs. `10.57%`).
+- **Recall (Equalized Odds) gap:** `0.0672` — acceptable (~1 order difference out of `18`, and `Tier-2` is not under-detected).
+- **Precision gap:** `0.1203` — not acceptable if sustained (`70%` of `Tier-2` flags are false alarms vs. `58%` in `Metro`).
 - **Concrete mitigation:** Apply **group-specific threshold calibration** on validation/CV probabilities (raising the `Tier-2` threshold slightly above `0.2`) to bring `Tier-2` predicted risky share and precision closer to `Metro` while monitoring recall.
