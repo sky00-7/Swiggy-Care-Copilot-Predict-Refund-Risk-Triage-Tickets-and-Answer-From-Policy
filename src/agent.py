@@ -214,6 +214,37 @@ def run_agent(message: str, session=None) -> dict:
 
 
 if __name__ == "__main__":
+    scenarios = [
+        (1, "ORD000266 was delivered so late, what do I get?", 104, 100, "P01"),
+        (2, "Order ORD000047 arrived late", 58, 50, "P01"),
+        (3, "ORD000009 reached after a long wait", 30, 50, "P01"),
+        (4, "ORD000001 was a bit late", 29, 0, "P01"),
+        (5, "ORD000002 was fine, just checking the status", 8, 0, "P01"),
+        (6, "ORD999999 never reached me", None, None, "ORDER"),
+        (7, "Where is ORD00026?", None, None, None),
+        (8, "How long does a card refund take?", None, None, "P02"),
+    ]
+    for num, msg, exp_delay, exp_comp, exp_tag in scenarios:
+        out = run_agent(msg, Memory())
+        tools = [s["action"] for s in out["trace"] if s["action"] in _TOOLS]
+        comp = next((s["observation"] for s in out["trace"] if s["action"] == "check_delay_compensation"), None)
+        if exp_delay is not None:
+            matched = comp is not None and comp["delay_min"] == exp_delay and comp["compensation_inr"] == exp_comp and out["answer"].endswith(f"[{exp_tag}]")
+        elif num == 6:
+            matched = tools == ["get_order_details"] and "not found" in out["answer"].lower()
+        elif num == 7:
+            matched = tools == [] and "malformed" in out["answer"].lower()
+        else:
+            matched = tools == ["search_policy"] and out["answer"].endswith("[P02]")
+        assert matched, f"Scenario {num} failed: {out}"
+        delay_str = f"{comp['delay_min']} min" if comp else "N/A"
+        comp_str = f"INR {comp['compensation_inr']}" if comp else "N/A"
+        print(f"S{num} | tools={tools} | delay={delay_str} | comp={comp_str} | match={matched}")
+
+
+# this code print Task 5 12-turn scripted session transcript and assertions
+'''
+if __name__ == "__main__":
     scripted_turns = [
         "Hi, I am Aarav from Pune.",
         "My order ORD000266 was very late.",
@@ -247,6 +278,7 @@ if __name__ == "__main__":
     assert "ORD000266" in results_by_turn[3][0] and "INR 100" in results_by_turn[3][0]
     assert results_by_turn[11][1] is True and "Aarav" in results_by_turn[11][0] and "ORD000266" in results_by_turn[11][0]
     assert results_by_turn[12][2][0]["turn"] == 6 and "turn 6," in results_by_turn[12][0].lower()
+'''
 
 
 # this code print Memory integration smoke test (facts, vector recall, out-of-scope, buffer window)

@@ -61,3 +61,29 @@
 - **Turn 11 (key facts after truncation):** Older turns were dropped from the buffer view starting at Turn 5 (window `122` / total `430` tokens at Turn 11), and key facts still returned `Aarav`, `Pune`, and `ORD000266`.
 - **Turn 12 (vector recall):** Recalled **turn 6** with cosine similarity **0.5552** (`"How do I change my registered mobile number?"`).
 - **Turn 7 note:** Classified weakly as `late_delivery` (`0.3261`), which combined with remembered `ORD000266` triggered `R4` instead of `R5` (`P11`).
+
+## Scenario Evaluation (8 Single-Message Runs)
+
+|   # | Message                                         | Tools Called                                                           | Delay   | Compensation   | Policy            | Matches Expected   |
+|----:|:------------------------------------------------|:-----------------------------------------------------------------------|:--------|:---------------|:------------------|:-------------------|
+|   1 | ORD000266 was delivered so late, what do I get? | `get_order_details`, `check_delay_compensation`, `predict_refund_risk` | 104 min | INR 100        | P01               | Yes                |
+|   2 | Order ORD000047 arrived late                    | `get_order_details`, `check_delay_compensation`, `predict_refund_risk` | 58 min  | INR 50         | P01               | Yes                |
+|   3 | ORD000009 reached after a long wait             | `get_order_details`, `check_delay_compensation`, `predict_refund_risk` | 30 min  | INR 50         | P01               | Yes                |
+|   4 | ORD000001 was a bit late                        | `get_order_details`, `check_delay_compensation`, `predict_refund_risk` | 29 min  | INR 0          | P01               | Yes                |
+|   5 | ORD000002 was fine, just checking the status    | `get_order_details`, `check_delay_compensation`, `predict_refund_risk` | 8 min   | INR 0          | P01               | Yes                |
+|   6 | ORD999999 never reached me                      | `get_order_details`                                                    | N/A     | N/A            | ORDER (not found) | Yes                |
+|   7 | Where is ORD00026?                              | None (0)                                                               | N/A     | N/A            | Refusal           | Yes                |
+|   8 | How long does a card refund take?               | `search_policy`                                                        | N/A     | N/A            | P02               | Yes                |
+
+- **Result:** 8/8 scenarios matched expected tool calls, delays, compensation amounts, refusals, and policy citations (`P01`/`P02`).
+
+## Single Agent or Several
+
+I built a single agent because this app only has four small, read-only tools and five simple routing rules (`R1`–`R5`).
+Keeping everything in one `Perceive -> Reason -> Act -> Observe` loop avoids handoff bugs, extra latency, and duplicated memory code.
+I would split it into multiple agents once the app needs real write actions (issuing refunds, cancelling orders), strict approval gates, or separate teams owning different rules.
+Another trigger is prompt overload — when too many tools, policies, or long logs start hurting routing accuracy or slowing down one agent.
+In a multi-agent setup, **Router Agent** classifies the ticket, extracts and validates `order_id`, and hands `{message, category, order_id, memory_context}` to the chosen specialist.
+**Order & Risk Agent** runs `get_order_details`, `check_delay_compensation`, and `predict_refund_risk`, then hands `{order_details, delay_min, compensation_inr, risk_score}` to the final responder or escalation step.
+**Policy Agent** searches `P01`–`P12`, applies `MIN_SCORE`, and hands verified `[Pxx]` chunks (or `INSUFFICIENT_CONTEXT`) forward.
+**Response / Escalation Agent** turns the handoff data into a cited reply under 80 words or flags high-risk and unresolved cases for human review (per `P12`).
