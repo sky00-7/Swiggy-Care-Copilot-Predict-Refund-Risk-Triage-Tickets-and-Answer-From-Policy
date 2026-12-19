@@ -214,6 +214,44 @@ def run_agent(message: str, session=None) -> dict:
 
 
 if __name__ == "__main__":
+    scripted_turns = [
+        "Hi, I am Aarav from Pune.",
+        "My order ORD000266 was very late.",
+        "Will I get any compensation for it?",
+        "Also what is the refund timeline for UPI?",
+        "Can I use two promo codes next time?",
+        "How do I change my registered mobile number?",
+        "Do Gold members get free delivery?",
+        "The app freezes on the cart page.",
+        "What is the cancellation fee after the restaurant accepts?",
+        "Is Cash on Delivery allowed for a 2500 rupee order?",
+        "Remind me which order I complained about and what is my name?",
+        "What did I ask earlier about changing my number?"
+    ]
+    session = Memory()
+    results_by_turn = {}
+    for idx, msg in enumerate(scripted_turns, 1):
+        recalled_before = session.recall(msg, k=2)
+        out = run_agent(msg, session)
+        kept = session.history_for_prompt()
+        buf_tok = sum(len(t["text"].split()) for t in session.buffer)
+        win_tok = sum(len(t["text"].split()) for t in kept)
+        dropped = len(kept) < len(session.buffer)
+        tools = [s["action"] for s in out["trace"] if s["action"] in _TOOLS]
+        rec_str = ", ".join(f"T{r['turn']} ({r['score']:.4f})" for r in recalled_before) or "None"
+        results_by_turn[idx] = (out["answer"], dropped, recalled_before)
+        print(f"T{idx:02d} | tools={tools} | buffer={win_tok}/{buf_tok} tokens | dropped={dropped} | recalled={rec_str}")
+        print(f"     user: {msg}")
+        print(f"     ans : {out['answer']}")
+
+    assert "ORD000266" in results_by_turn[3][0] and "INR 100" in results_by_turn[3][0]
+    assert results_by_turn[11][1] is True and "Aarav" in results_by_turn[11][0] and "ORD000266" in results_by_turn[11][0]
+    assert results_by_turn[12][2][0]["turn"] == 6 and "turn 6," in results_by_turn[12][0].lower()
+
+
+# this code print Memory integration smoke test (facts, vector recall, out-of-scope, buffer window)
+'''
+if __name__ == "__main__":
     mem = Memory()
     captured = {}
     _orig_build_prompt = build_prompt
@@ -245,6 +283,7 @@ if __name__ == "__main__":
     print("Vector recall:", r_vec["answer"])
     print("Out-of-scope:", r_oos["answer"])
     print(f"Buffer turns: {len(mem.buffer)} | Window turns: {len(kept)} ({kept_words}/150 words) | Vectors kept: {len(mem.vectors)}")
+'''
 
 
 # this code print previous task agent validation checks (empty, malformed ID, unknown ID, order, policy, and dict memory)
