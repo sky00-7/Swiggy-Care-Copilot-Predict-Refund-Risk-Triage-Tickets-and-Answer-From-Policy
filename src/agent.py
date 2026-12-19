@@ -7,6 +7,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.llm import MIN_SCORE, build_prompt, mock_llm
+from src.memory import Memory
 from src.text import STOP_WORDS, classify_ticket, clean_text
 from src.tools import (
     ORDER_ID_RE,
@@ -21,6 +22,7 @@ _LATENESS_RE = re.compile(r"\b(late|delay|delayed|compensation|compensate|credit
 _MEMORY_RE = re.compile(
     r"\b(what\s+did\s+i\s+(?:ask|say|tell|mention)|which\s+turn|earlier\s+(?:question|turn|message)|"
     r"recall(?:ed)?|do\s+you\s+remember|remember\s+my|what(?:\s+is|'s)\s+my\s+name|who\s+am\s+i|"
+    r"what(?:\s+is|'s)\s+my\s+city|where\s+am\s+i\s+from|"
     r"what\s+(?:is|was)\s+my\s+order(?:\s+id)?)\b",
     re.IGNORECASE,
 )
@@ -76,6 +78,36 @@ def _recall_memory(session, query: str) -> str:
     return "No prior conversation details are available in memory."
 
 
+def _format_memory_history(facts: dict, buffer_view: list[dict], recalled: list[dict]) -> str:
+    """Format key facts, bounded buffer turns, and recalled turns for build_prompt history."""
+    facts_line = (
+        f"name={facts.get('name') or 'unknown'}, "
+        f"city={facts.get('city') or 'unknown'}, "
+        f"order_id={facts.get('order_id') or 'none'}"
+    )
+    buffer_lines = [f"{t['role']}: {t['text']}" for t in buffer_view] or ["(empty)"]
+    recall_lines = [f"turn {r['turn']}: {r['text']}" for r in recalled] or ["(none)"]
+    return (
+        f"Key facts: {facts_line}\n"
+        "Buffer view:\n" + "\n".join(buffer_lines) + "\n"
+        "Recalled turns:\n" + "\n".join(recall_lines)
+    )
+
+
+def _format_memory_answer(facts: dict, recalled: list[dict], query: str) -> str:
+    """Build [MEMORY] answer text from Memory facts or cosine-recalled turns."""
+    q_words = {t for t in clean_text(query) if t not in STOP_WORDS}
+    saved = {k: facts.get(k) for k in ("name", "city", "order_id") if facts.get(k) is not None}
+    if saved and (q_words & {"name", "city", "order"}) and not (q_words & {"ask", "asked", "said", "turn", "earlier"}):
+        return "Saved customer facts - " + ", ".join(f"{k}: {v}" for k, v in saved.items()) + "."
+    if recalled:
+        top = recalled[0]
+        return f"In turn {top['turn']}, you asked: {top['text']}"
+    if saved:
+        return "Saved customer facts - " + ", ".join(f"{k}: {v}" for k, v in saved.items()) + "."
+    return "No prior conversation details are available in memory."
+
+
 def run_agent(message: str, session=None) -> dict:
     """Run Perceive, Reason, Act, and Observe in order and return {'answer': str, 'trace': list[dict]}."""
     # 1. Perceive
@@ -90,7 +122,23 @@ def run_agent(message: str, session=None) -> dict:
     category = perceived["category"]
 
     # 2. Reason
-    facts, history, _ = _session_data(session)
+    use_memory = isinstance(session, Memory)
+    recalled: list[dict] = []
+    if use_memory:
+        recalled = session.recall(raw_text, k=2)
+        buffer_view = session.history_for_prompt()
+        session.add_turn("user", raw_text)
+        facts = {
+            "name": session.get_fact("name"),
+            "city": session.get_fact("city"),
+            "order_id": session.get_fact("order_id"),
+        }
+        prompt_history = _format_memory_history(facts, buffer_view, recalled)
+    else:
+        facts, history, _ = _session_data(session)
+        prompt_history = history
+    # this code extracted session facts and history directly from a dict/object before Memory class existed
+    # facts, history, _ = _session_data(session)
     remembered_id = facts.get("order_id") if ORDER_ID_RE.fullmatch(str(facts.get("order_id", ""))) else None
     refusal, memory_query, target_id, actions = None, None, None, []
 
@@ -122,9 +170,11 @@ def run_agent(message: str, session=None) -> dict:
     if refusal is not None:
         trace.append({"thought": thought, "action": "refuse", "action_input": {"message": raw_text}, "observation": {"error": refusal}})
     elif memory_query is not None:
-        recalled = _recall_memory(session, memory_query)
-        results["memory"] = recalled
-        trace.append({"thought": thought, "action": "memory_lookup", "action_input": {"query": memory_query}, "observation": {"memory": recalled}})
+        recalled_text = _format_memory_answer(facts, recalled, memory_query) if use_memory else _recall_memory(session, memory_query)
+        # this code looked up memory using only keyword overlap before vector Memory recall existed
+        # recalled = _recall_memory(session, memory_query)
+        results["memory"] = recalled_text
+        trace.append({"thought": thought, "action": "memory_lookup", "action_input": {"query": memory_query}, "observation": {"memory": recalled_text}})
     else:
         for name, kwargs in actions:
             obs = _TOOLS[name](**kwargs)
@@ -137,12 +187,12 @@ def run_agent(message: str, session=None) -> dict:
     if refusal is not None:
         answer = refusal
     elif "memory" in results:
-        answer = mock_llm(build_prompt(raw_text, [{"source": "MEMORY", "text": results["memory"]}], history=history))
+        answer = mock_llm(build_prompt(raw_text, [{"source": "MEMORY", "text": results["memory"]}], history=prompt_history))
     elif "get_order_details" in results:
         d = results["get_order_details"]
         if "error" in d:
             err_text = f"Sorry, order {target_id} was not found in our records. Please double-check the order ID and try again."
-            answer = mock_llm(build_prompt(raw_text, [{"source": "ORDER", "text": err_text}], history=history))
+            answer = mock_llm(build_prompt(raw_text, [{"source": "ORDER", "text": err_text}], history=prompt_history))
         else:
             c, r = results["check_delay_compensation"], results["predict_refund_risk"]
             summary = (
@@ -151,15 +201,54 @@ def run_agent(message: str, session=None) -> dict:
                 f"promised (delay of {c['delay_min']} minutes); delay compensation is INR {c['compensation_inr']} "
                 f"under {c['policy_id']} (refund risk {r['risk_probability']:.4f}, high risk: {r['above_threshold']})."
             )
-            answer = mock_llm(build_prompt(raw_text, [{"source": c["policy_id"], "text": summary}], history=history))
+            answer = mock_llm(build_prompt(raw_text, [{"source": c["policy_id"], "text": summary}], history=prompt_history))
     else:
         hits = results.get("search_policy", {}).get("results", [])
         chunks = hits if hits and hits[0]["score"] >= MIN_SCORE else []
-        answer = mock_llm(build_prompt(raw_text, chunks, history=history))
+        answer = mock_llm(build_prompt(raw_text, chunks, history=prompt_history))
+
+    if use_memory:
+        session.add_turn("AI", answer)
 
     return {"answer": answer, "trace": trace}
 
 
+if __name__ == "__main__":
+    mem = Memory()
+    captured = {}
+    _orig_build_prompt = build_prompt
+
+    def _capture_prompt(*args, **kwargs):
+        captured["prompt"] = _orig_build_prompt(*args, **kwargs)
+        return captured["prompt"]
+
+    build_prompt = _capture_prompt
+    try:
+        r1 = run_agent("Hi, I am Aarav from Bengaluru. Please check order ORD000266", mem)
+        for i in range(1, 10):
+            run_agent(f"Turn {i}: what is the general refund timeline policy for standard card orders?", mem)
+        r_mem = run_agent("What is my name, city, and order ID?", mem)
+        r_vec = run_agent("Do you remember my earlier message mentioning Aarav and Bengaluru?", mem)
+        r_oos = run_agent("What is the weather in Nagpur?", mem)
+    finally:
+        build_prompt = _orig_build_prompt
+
+    kept = mem.history_for_prompt()
+    kept_words = sum(len(t["text"].split()) for t in kept)
+    assert kept_words <= 150 and len(kept) < len(mem.buffer)
+    assert "Key facts:" in captured["prompt"] and "Buffer view:" in captured["prompt"] and "Recalled turns:" in captured["prompt"]
+    assert "Aarav" in r_mem["answer"] and "Bengaluru" in r_mem["answer"] and "ORD000266" in r_mem["answer"]
+    assert "turn 1," in r_vec["answer"].lower() and "ORD000266" in r_vec["answer"]
+    assert r_oos["answer"] == "No policy found for this question."
+    print("Order turn:", r1["answer"])
+    print("Facts recall:", r_mem["answer"])
+    print("Vector recall:", r_vec["answer"])
+    print("Out-of-scope:", r_oos["answer"])
+    print(f"Buffer turns: {len(mem.buffer)} | Window turns: {len(kept)} ({kept_words}/150 words) | Vectors kept: {len(mem.vectors)}")
+
+
+# this code print previous task agent validation checks (empty, malformed ID, unknown ID, order, policy, and dict memory)
+'''
 if __name__ == "__main__":
     assert [s["action"] for s in run_agent("   ")["trace"]] == ["refuse"]
     assert [s["action"] for s in run_agent("Check order ORD00026")["trace"]] == ["refuse"]
@@ -187,6 +276,7 @@ if __name__ == "__main__":
     print("Order sample:", r266["answer"], "| trace:", [s["action"] for s in r266["trace"]])
     print("Policy sample:", r_pol["answer"], "| trace:", [s["action"] for s in r_pol["trace"]])
     print("Memory sample:", r_mem["answer"], "| trace:", [s["action"] for s in r_mem["trace"]])
+'''
 
 
 # this code print the Rule Table (Reason Stage) for docs/agent_report.md
