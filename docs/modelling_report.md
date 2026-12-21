@@ -1,4 +1,4 @@
-# Customer Segmentation Modelling Report
+# Customer Segments and Refund-Risk Modelling Report
 
 ## K-Means Evaluation (K = 2 to 6)
 

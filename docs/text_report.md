@@ -199,5 +199,4 @@ Classifier 2 (`MiniLM + MLP`, the better classifier) made 7 errors on the 180-ti
   2. **Generalizes to unseen phrasing:** Live messages in the agent (Part E) and `/triage` endpoint (Part F) will use paraphrases and synonyms not present in the 720-ticket TF-IDF vocabulary; 384-dimensional MiniLM embeddings capture semantic similarity even when exact keywords differ.
   3. **Shared infrastructure with Part D & E:** `encode_texts()` (`all-MiniLM-L6-v2`) is already loaded for policy retrieval in Parts D and E, so reusing Classifier 2 adds virtually zero extra memory overhead while returning calibrated softmax confidence scores via `classify_ticket(text)`.
 
-
-
+*Limitation:* Selecting Classifier 2 (`all-MiniLM-L6-v2` + PyTorch MLP) from this comparison is a decision made on the test set, which uses test-set outcomes and may slightly overstate expected out-of-sample Macro-F1 compared to choosing the routing classifier via cross-validation or a separate validation split.

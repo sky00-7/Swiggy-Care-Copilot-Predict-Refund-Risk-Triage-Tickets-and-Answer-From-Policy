@@ -20,45 +20,6 @@ SECTION_RE = re.compile(
 )
 CHUNK_SIZE = 200
 
-handbook_text = POLICIES_PATH.read_text(encoding="utf-8")
-
-# (a) Section chunker: one chunk per policy section (P01 to P12), keeping policy_id
-section_chunks = [
-    {
-        "policy_id": m.group(1),
-        "title": m.group(2).strip(),
-        "text": f"{m.group(1)} - {m.group(2).strip()}\n{m.group(3).strip()}",
-    }
-    for m in SECTION_RE.finditer(handbook_text)
-]
-
-# (b) Fixed-size chunker: 200-character slices of the full handbook text
-fixed_chunks = [
-    handbook_text[i : i + CHUNK_SIZE]
-    for i in range(0, len(handbook_text), CHUNK_SIZE)
-]
-
-# Embed both sets of chunks with all-MiniLM-L6-v2 (reusing Part C's encode_texts)
-section_embeddings = encode_texts([c["text"] for c in section_chunks])
-fixed_embeddings = encode_texts(fixed_chunks)
-assert section_embeddings.shape == (len(section_chunks), EMBEDDING_DIM)
-assert fixed_embeddings.shape == (len(fixed_chunks), EMBEDDING_DIM)
-
-# Persist section-chunk store (chunk ID, original text, vector) to data/processed/
-policy_store = [
-    {
-        "chunk_id": chunk["policy_id"],
-        "text": chunk["text"],
-        "vector": vec.tolist(),
-    }
-    for chunk, vec in zip(section_chunks, section_embeddings)
-]
-STORE_PATH.parent.mkdir(parents=True, exist_ok=True)
-STORE_PATH.write_text(
-    "\n".join(json.dumps(entry) for entry in policy_store) + "\n",
-    encoding="utf-8",
-)
-
 
 def cosine_sim(a, b) -> float:
     """Compute cosine similarity from the dot product and vector magnitudes."""
@@ -113,6 +74,45 @@ def keyword_retrieve(query: str, k: int = 3, store=None) -> list[dict]:
 
 
 if __name__ == "__main__":
+    handbook_text = POLICIES_PATH.read_text(encoding="utf-8")
+
+    # (a) Section chunker: one chunk per policy section (P01 to P12), keeping policy_id
+    section_chunks = [
+        {
+            "policy_id": m.group(1),
+            "title": m.group(2).strip(),
+            "text": f"{m.group(1)} - {m.group(2).strip()}\n{m.group(3).strip()}",
+        }
+        for m in SECTION_RE.finditer(handbook_text)
+    ]
+
+    # (b) Fixed-size chunker: 200-character slices of the full handbook text
+    fixed_chunks = [
+        handbook_text[i : i + CHUNK_SIZE]
+        for i in range(0, len(handbook_text), CHUNK_SIZE)
+    ]
+
+    # Embed both sets of chunks with all-MiniLM-L6-v2 (reusing Part C's encode_texts)
+    section_embeddings = encode_texts([c["text"] for c in section_chunks])
+    fixed_embeddings = encode_texts(fixed_chunks)
+    assert section_embeddings.shape == (len(section_chunks), EMBEDDING_DIM)
+    assert fixed_embeddings.shape == (len(fixed_chunks), EMBEDDING_DIM)
+
+    # Persist section-chunk store (chunk ID, original text, vector) to data/processed/
+    policy_store = [
+        {
+            "chunk_id": chunk["policy_id"],
+            "text": chunk["text"],
+            "vector": vec.tolist(),
+        }
+        for chunk, vec in zip(section_chunks, section_embeddings)
+    ]
+    STORE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    STORE_PATH.write_text(
+        "\n".join(json.dumps(entry) for entry in policy_store) + "\n",
+        encoding="utf-8",
+    )
+
     assert [c["policy_id"] for c in section_chunks] == [f"P{i:02d}" for i in range(1, 13)]
     assert all(c["policy_id"] in c["text"] for c in section_chunks)
     assert "".join(fixed_chunks) == handbook_text

@@ -17,12 +17,19 @@ Number of outliers in delivery_distance_km: 106
 Number of outliers in actual_delivery_min: 108
 Number of outliers in restaurant_rating: 13
 
-c. correlation between 4 columns.
-                      order_value_inr  delivery_distance_km  actual_delivery_min  restaurant_rating
-order_value_inr              1.000000             -0.008124            -0.010027           0.013480
-delivery_distance_km        -0.008124              1.000000             0.519881          -0.008338
-actual_delivery_min         -0.010027              0.519881             1.000000           0.004996
-restaurant_rating            0.013480             -0.008338             0.004996           1.000000
+c. correlation of each numeric column with refund_requested, sorted by absolute value.
+actual_delivery_min     0.334324
+restaurant_rating      -0.120365
+order_hour              0.076916
+items_count             0.051157
+orders_last_90d        -0.033670
+avg_order_value_inr     0.033371
+delivery_distance_km    0.019707
+promised_eta_min        0.017014
+customer_tenure_days   -0.015389
+customer_age           -0.006183
+order_value_inr         0.000405
+Name: refund_requested, dtype: float64
 
 d. Refund percentage using group-by aggregation.
             refund_percentage

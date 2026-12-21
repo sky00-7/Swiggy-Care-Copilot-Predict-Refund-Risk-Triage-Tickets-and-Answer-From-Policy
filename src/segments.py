@@ -56,27 +56,28 @@ def build_profile_table(customers_df, orders_model_df):
         "order_refund_rate": 4,
     })
 
-orders_df = pd.read_csv("data/processed/orders_features.csv")
-customers_df = build_customer_table(orders_df)
+if __name__ == "__main__":
+    orders_df = pd.read_csv("data/processed/orders_features.csv")
+    customers_df = build_customer_table(orders_df)
 
-X_scaled = StandardScaler().fit_transform(customers_df[FEATURES])
-metrics_df = evaluate_k_range(X_scaled)
-best_k = int(metrics_df.loc[metrics_df["silhouette_score"].idxmax(), "K"])
+    X_scaled = StandardScaler().fit_transform(customers_df[FEATURES])
+    metrics_df = evaluate_k_range(X_scaled)
+    best_k = int(metrics_df.loc[metrics_df["silhouette_score"].idxmax(), "K"])
 
-pipeline = make_pipeline(StandardScaler(), KMeans(n_clusters=best_k, random_state=42))
-customers_df["segment"] = pipeline.fit_predict(customers_df[FEATURES])
+    pipeline = make_pipeline(StandardScaler(), KMeans(n_clusters=best_k, random_state=42))
+    customers_df["segment"] = pipeline.fit_predict(customers_df[FEATURES])
 
-customer_segments = customers_df[["customer_id", "segment"]]
-orders_model = orders_df.merge(customer_segments, on="customer_id", how="left")
-profile_df = build_profile_table(customers_df, orders_model)
+    customer_segments = customers_df[["customer_id", "segment"]]
+    orders_model = orders_df.merge(customer_segments, on="customer_id", how="left")
+    profile_df = build_profile_table(customers_df, orders_model)
 
-customer_segments.to_csv("data/processed/customer_segments.csv", index=False)
-orders_model.to_csv("data/processed/orders_model.csv", index=False)
+    customer_segments.to_csv("data/processed/customer_segments.csv", index=False)
+    orders_model.to_csv("data/processed/orders_model.csv", index=False)
 
-segmenter_path = Path(__file__).resolve().parent.parent / "models" / "segmenter.pkl"
-segmenter_path.parent.mkdir(parents=True, exist_ok=True)
-joblib.dump(pipeline, segmenter_path)
+    segmenter_path = Path(__file__).resolve().parent.parent / "models" / "segmenter.pkl"
+    segmenter_path.parent.mkdir(parents=True, exist_ok=True)
+    joblib.dump(pipeline, segmenter_path)
 
-# To generate a markdown report.
-#metrics_df.to_markdown("docs/modelling_report.md", mode="w", index=False)
-#profile_df.to_markdown("docs/modelling_report.md", mode="a", index=False)
+    # To generate a markdown report.
+    #metrics_df.to_markdown("docs/modelling_report.md", mode="w", index=False)
+    #profile_df.to_markdown("docs/modelling_report.md", mode="a", index=False)

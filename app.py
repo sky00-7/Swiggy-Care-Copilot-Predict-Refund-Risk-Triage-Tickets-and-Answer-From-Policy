@@ -53,6 +53,15 @@ class AskInput(BaseModel):
     session_id: NonBlankStr
 
 
+@app.get("/")
+def root():
+    return {
+        "name": "Swiggy Care Copilot API",
+        "docs": "/docs",
+        "endpoints": ["/health", "/predict-risk", "/triage", "/ask"],
+    }
+
+
 @app.get("/health")
 def health():
     return {"status": "ok", "model_version": MODEL_VERSION}
