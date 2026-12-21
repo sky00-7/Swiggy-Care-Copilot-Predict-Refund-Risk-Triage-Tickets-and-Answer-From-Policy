@@ -112,3 +112,31 @@ def run_fairness_check():
 
 if __name__ == "__main__":
     run_fairness_check()
+
+
+# this code benchmark 100 predict_one calls vs 1 predict_batch call over all 4,000 orders
+'''
+import tempfile
+import time
+
+clean_path = ROOT / "data" / "processed" / "orders_clean.csv"
+records = pd.read_csv(clean_path).head(100).to_dict(orient="records")
+
+t0 = time.perf_counter()
+for rec in records:
+    predict_one(rec)
+one_total_ms = (time.perf_counter() - t0) * 1000
+one_avg_ms = one_total_ms / len(records)
+
+with tempfile.TemporaryDirectory() as tmp:
+    t1 = time.perf_counter()
+    batch_df = predict_batch(clean_path, Path(tmp) / "batch_preds.csv")
+    batch_total_ms = (time.perf_counter() - t1) * 1000
+batch_per_order_ms = batch_total_ms / len(batch_df)
+
+table_df = pd.DataFrame([
+    {"Mode": "Real-time (`predict_one`)", "Orders Scored": len(records), "Total Time (ms)": round(one_total_ms, 2), "Per-Order Time (ms)": round(one_avg_ms, 2)},
+    {"Mode": "Batch (`predict_batch`)", "Orders Scored": len(batch_df), "Total Time (ms)": round(batch_total_ms, 2), "Per-Order Time (ms)": round(batch_per_order_ms, 4)},
+])
+print(table_df.to_markdown(index=False))
+'''

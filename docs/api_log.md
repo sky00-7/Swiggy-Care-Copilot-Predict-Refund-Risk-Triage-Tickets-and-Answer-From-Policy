@@ -333,3 +333,17 @@ Response:
   ]
 }
 ```
+
+## Batch vs Real-Time (`src/predict.py`)
+
+Measured with `src/predict.py` (champion `model_v2.pkl`, `RISK_THRESHOLD = 0.2`) on `data/processed/orders_clean.csv` (4,000 orders):
+
+| Mode                      |   Orders Scored |   Total Time (ms) |   Per-Order Time (ms) |
+|:--------------------------|----------------:|------------------:|----------------------:|
+| Real-time (`predict_one`) |             100 |           1853.91 |               18.54   |
+| Batch (`predict_batch`)   |            4000 |             80.25 |                0.0201 |
+
+- **Use batch (`predict_batch`)** for offline jobs like a nightly list of orders to check proactively, weekly risk summaries, or fairness/monitoring audits across `city_tier`. It loads the model and segment lookup once and scores all 4,000 orders in `80.25 ms` (`0.0201 ms` per order).
+- **Use real-time (`predict_one`)** for interactive requests like a live chat message in `/ask` or a single order scored by `/predict-risk`. It returns one order's probability immediately (`18.54 ms` average per call) without building or writing a CSV file.
+- **Why the gap is so large (~924× per order):** `predict_one` reloads `model_v2.pkl` and `customer_segments.csv` on every call and builds features for one row, while `predict_batch` pays that setup cost once and vectorizes over all 4,000 rows.
+- **Takeaway:** `18.54 ms` is already fast enough for a single user waiting in chat, while `predict_batch` is the right choice whenever hundreds or thousands of orders need scoring together.
