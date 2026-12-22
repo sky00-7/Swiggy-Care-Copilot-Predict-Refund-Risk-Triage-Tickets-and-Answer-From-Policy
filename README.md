@@ -1,5 +1,7 @@
 # Swiggy Care Copilot
 
+## Overview
+
 Local Python prototype for refund-risk prediction, ticket triage, and policy-grounded support answers served via FastAPI. Runs offline on CPU using synthetic data and a plain-Python `mock_llm` (no paid APIs or cloud hosting).
 
 ## Setup
@@ -12,18 +14,22 @@ python -m pip install -r requirements.txt
 - On macOS, run `brew install libomp` before XGBoost. On Intel Macs, PyTorch `2.2.2` needs `numpy<2`, `transformers<5`, and `sentence-transformers<6`.
 - Tested on **Python 3.14.7**; see [requirements.txt](requirements.txt) for exact package pins.
 
-## Reproduce
+## How to reproduce
 
-Run from the repository root:
+Run from the repository root, in order:
 
 ```powershell
+python -m pip install -r requirements.txt
 python src/generate_data.py
+# python src/data.py      # write block commented out; produces orders_clean.csv
 python src/features.py
 python src/segments.py
 python src/train.py
+# python src/text.py      # train blocks commented out; produces ticket_tfidf_v1.pkl, ticket_mlp_v1.pt
+python src/rag.py
 ```
 
-`src/data.py` (`orders_clean.csv`) and `src/text.py` (`ticket_tfidf_v1.pkl`, `ticket_mlp_v1.pt`) have their write/train blocks commented out, so those committed outputs work as-is. `src/rag.py` rebuilds `data/processed/policy_store.jsonl` when run or imported.
+Extra print, write, and training blocks across `src/` (including `src/data.py` for `orders_clean.csv` and `src/text.py` for `ticket_tfidf_v1.pkl` / `ticket_mlp_v1.pt`) are commented out so the files run smoothly and cleanly without extra output or accidentally overwriting committed artifacts; uncomment them only if regenerating from scratch. `src/rag.py` rebuilds `data/processed/policy_store.jsonl` when run directly (`__main__`).
 
 ## Run the API
 
@@ -112,13 +118,29 @@ Source reports: [modelling_report.md](docs/modelling_report.md), [text_report.md
 | Human oversight for high-risk decisions | not met  | `P12` requires review of high-risk orders before rejection (`data/raw/policies.md`), but no review queue or 48-hour SLA workflow is built in code.                   |
 | Continuous monitoring                   | not met  | Signals and triggers are documented in `README.md` (Monitoring and retraining), but no automated monitoring/alert job is implemented.                                |
 
-## Project layout
+## Repository layout
 
-| Part   | Code                                                                        | Key Outputs / Docs                                                                                                             |
-|:-------|:----------------------------------------------------------------------------|:-------------------------------------------------------------------------------------------------------------------------------|
-| A      | `src/generate_data.py`, `src/data.py`, `src/features.py`, `src/segments.py` | `data/raw/*`, `orders_clean.csv`, `orders_features.csv`, `customer_segments.csv`, `docs/data_audit.md`, `docs/eda_findings.md` |
-| B      | `src/train.py`, `src/predict.py`                                            | `models/model_v1.pkl`, `model_v2.pkl`, `segmenter.pkl`, `model_registry.md`, `docs/modelling_report.md`                        |
-| C      | `src/text.py`                                                               | `models/ticket_tfidf_v1.pkl`, `ticket_mlp_v1.pt`, `docs/text_report.md`                                                        |
-| D      | `src/rag.py`, `src/llm.py`                                                  | `data/processed/policy_store.jsonl`, `prompts/system_prompt.md`, `docs/rag_report.md`                                          |
-| E      | `src/tools.py`, `src/memory.py`, `src/agent.py`                             | `docs/agent_report.md`                                                                                                         |
-| F      | `app.py`                                                                    | `docs/api_log.md`                                                                                                              |
+| Part   | Code                                                      | Key Outputs / Docs                                                                                                                     |
+|:-------|:----------------------------------------------------------|:---------------------------------------------------------------------------------------------------------------------------------------|
+| A      | `src/generate_data.py`, `src/data.py`, `src/features.py`  | `data/raw/*`, `orders_clean.csv`, `orders_features.csv`, `docs/data_audit.md`, `docs/eda_findings.md`                                  |
+| B      | `src/segments.py`, `src/train.py`, `src/predict.py`       | `customer_segments.csv`, `orders_model.csv`, `models/segmenter.pkl`, `model_v1.pkl`, `model_v2.pkl`, `model_registry.md`, `docs/modelling_report.md` |
+| C      | `src/text.py`                                             | `models/ticket_tfidf_v1.pkl`, `ticket_mlp_v1.pt`, `docs/text_report.md`                                                                |
+| D      | `src/rag.py`, `src/llm.py`                                | `data/processed/policy_store.jsonl`, `prompts/system_prompt.md`, `docs/rag_report.md`                                                  |
+| E      | `src/tools.py`, `src/memory.py`, `src/agent.py`           | `docs/agent_report.md`                                                                                                                 |
+| F      | `app.py`                                                  | `docs/api_log.md`                                                                                                                      |
+
+## Versions used
+
+- Python `3.14.7`
+- `fastapi==0.168.4`
+- `joblib==1.6.0`
+- `nltk==3.10.4`
+- `numpy==2.5.1`
+- `pandas==3.1.2`
+- `pydantic==2.14.4`
+- `scikit-learn==1.10.0`
+- `sentence-transformers==6.3.0`
+- `tabulate==0.10.0`
+- `torch==2.15.0`
+- `uvicorn==0.58.0`
+- `xgboost==3.4.1`

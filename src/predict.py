@@ -68,7 +68,7 @@ def predict_batch(input_csv, output_csv, version="v2"):
 
     probs = model.predict_proba(X_batch)[:, 1]
     out_df = orders_df.copy()
-    out_df["risk_probability"] = probs.round(4)
+    out_df["risk_probability"] = probs
     out_df["predicted_risk"] = (probs >= RISK_THRESHOLD).astype(int)
 
     output_path = Path(output_csv)
