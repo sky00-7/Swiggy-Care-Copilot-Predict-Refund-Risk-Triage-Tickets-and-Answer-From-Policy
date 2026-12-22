@@ -73,6 +73,80 @@ def keyword_retrieve(query: str, k: int = 3, store=None) -> list[dict]:
     return scored[:k]
 
 
+CATEGORY_POLICY_MAP = {
+    "late_delivery": ("P01",),
+    "refund_status": ("P02",),
+    "wrong_or_missing_item": ("P03",),
+    "food_quality": ("P04",),
+    "payment_failure": ("P05", "P06", "P07", "P08", "P11"),
+    "app_or_account": ("P09", "P10"),
+}
+
+
+def hybrid_retrieve(
+    query: str,
+    k: int = 3,
+    store=None,
+    kw_weight: float = 0.12,
+    category: str | None = None,
+    category_confidence: float = 0.0,
+    intent_boost: float = 0.15,
+    min_confidence: float = 0.70,
+    min_score: float = 0.22,
+) -> list[dict]:
+    """Combine semantic similarity, normalized keyword overlap, and confidence-gated intent boost.
+
+    Preserves raw semantic scores whenever the top semantic hit is below `min_score`
+    so out-of-scope queries continue to be refused by the existing MIN_SCORE gate.
+    """
+    if k <= 0:
+        return []
+    entries = _load_store(store)
+    query_vec = encode_texts(query)[0]
+    q_words = {tok for tok in clean_text(query) if tok not in STOP_WORDS}
+
+    raw_scored = [
+        (entry, cosine_sim(query_vec, entry["vector"]))
+        for entry in entries
+    ]
+    max_sem = max((sem for _, sem in raw_scored), default=0.0)
+    if max_sem < min_score:
+        out = [
+            {
+                "chunk_id": entry["chunk_id"],
+                "text": entry["text"],
+                "score": sem,
+                "semantic_score": sem,
+                "keyword_overlap": 0.0,
+                "intent_boost": 0.0,
+            }
+            for entry, sem in raw_scored
+        ]
+        out.sort(key=lambda item: item["score"], reverse=True)
+        return out[:k]
+
+    candidates = (
+        CATEGORY_POLICY_MAP.get(category, ())
+        if category and category_confidence >= min_confidence
+        else ()
+    )
+    scored = []
+    for entry, sem in raw_scored:
+        c_words = {tok for tok in clean_text(entry["text"]) if tok not in STOP_WORDS}
+        kw_overlap = (len(q_words & c_words) / len(q_words)) if q_words else 0.0
+        ib = intent_boost if entry["chunk_id"] in candidates else 0.0
+        scored.append({
+            "chunk_id": entry["chunk_id"],
+            "text": entry["text"],
+            "score": sem + kw_weight * kw_overlap + ib,
+            "semantic_score": sem,
+            "keyword_overlap": kw_overlap,
+            "intent_boost": ib,
+        })
+    scored.sort(key=lambda item: item["score"], reverse=True)
+    return scored[:k]
+
+
 if __name__ == "__main__":
     handbook_text = POLICIES_PATH.read_text(encoding="utf-8")
 

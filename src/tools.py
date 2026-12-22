@@ -9,7 +9,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.predict import RISK_THRESHOLD, predict_one
-from src.rag import retrieve
+from src.rag import hybrid_retrieve, retrieve
 
 ORDERS_PATH = ROOT / "data" / "processed" / "orders_clean.csv"
 ORDER_ID_RE = re.compile(r"ORD[0-9]{6}")
@@ -65,11 +65,21 @@ def predict_refund_risk(order_id: str) -> dict:
     }
 
 
-def search_policy(query: str) -> dict:
-    """Retrieve the top-3 matching policy sections for a query using Part D retrieval."""
+def search_policy(query: str, category: str | None = None, category_confidence: float = 0.0) -> dict:
+    """Retrieve the top-3 matching policy sections using hybrid semantic, keyword, and intent-gated scoring."""
     if not isinstance(query, str) or not query.strip():
         return {"error": "Query must be a non-empty string."}
-    return {"query": query.strip(), "results": retrieve(query.strip(), k=3)}
+    # this code used pure semantic retrieval before hybrid_retrieve was added
+    # return {"query": query.strip(), "results": retrieve(query.strip(), k=3)}
+    return {
+        "query": query.strip(),
+        "results": hybrid_retrieve(
+            query.strip(),
+            k=3,
+            category=category,
+            category_confidence=category_confidence,
+        ),
+    }
 
 
 if __name__ == "__main__":

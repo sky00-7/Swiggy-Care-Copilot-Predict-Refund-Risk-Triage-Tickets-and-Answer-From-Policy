@@ -113,10 +113,13 @@ def run_agent(message: str, session=None) -> dict:
     # 1. Perceive
     raw_text = "" if message is None else str(message)
     match = _ORDER_TOKEN_RE.search(raw_text)
+    triage_category, triage_confidence = classify_ticket(raw_text) if raw_text.strip() else (None, 0.0)
     perceived = {
         "raw_text": raw_text,
         "order_id": match.group(1) if match else None,
-        "category": classify_ticket(raw_text)[0] if raw_text.strip() else None,
+        # "category": classify_ticket(raw_text)[0] if raw_text.strip() else None,
+        "category": triage_category,
+        "category_confidence": triage_confidence,
     }
     order_id = perceived["order_id"]
     category = perceived["category"]
@@ -162,8 +165,18 @@ def run_agent(message: str, session=None) -> dict:
             ("predict_refund_risk", {"order_id": target_id}),
         ]
     else:
-        thought = f"Classified as '{category}' with no order lookup; search policy handbook."
-        actions = [("search_policy", {"query": raw_text.strip()})]
+        thought = f"Classified as '{category}' (conf={triage_confidence:.2f}) with no order lookup; search policy handbook."
+        # this code passed only the raw query to search_policy before intent-gated hybrid retrieval
+        # thought = f"Classified as '{category}' with no order lookup; search policy handbook."
+        # actions = [("search_policy", {"query": raw_text.strip()})]
+        actions = [(
+            "search_policy",
+            {
+                "query": raw_text.strip(),
+                "category": category,
+                "category_confidence": triage_confidence,
+            },
+        )]
 
     # 3. Act
     trace, results = [], {}
