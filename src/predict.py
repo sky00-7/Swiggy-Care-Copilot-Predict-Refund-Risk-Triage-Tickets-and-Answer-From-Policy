@@ -111,7 +111,69 @@ def run_fairness_check():
 
 
 if __name__ == "__main__":
-    run_fairness_check()
+    # original default entrypoint preserved as comment:
+    # run_fairness_check()
+    import argparse
+    import numpy as np
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--all-groups", action="store_true", help="Run fairness audit across all 6 attributes.")
+    parser.add_argument("--monitor", action="store_true", help="Run drift and fairness monitoring checks.")
+    parser.add_argument("--fail-on-alert", action="store_true", help="Exit 1 if any monitoring alert fires.")
+    args = parser.parse_args()
+
+    if not args.all_groups and not args.monitor:
+        run_fairness_check()
+    else:
+        full_df = pd.get_dummies(pd.read_csv(DATA_PATH), columns=["segment"], dtype=int)
+        X = full_df.drop(columns=["refund_requested"]).select_dtypes(include=["number", "bool"])
+        y = full_df["refund_requested"]
+        x_tr, x_te, _, y_te = train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)
+        y_pred = pd.Series((load_model("v2").predict_proba(x_te)[:, 1] >= RISK_THRESHOLD).astype(int), index=x_te.index)
+        groups = {
+            "city_tier": x_te[[c for c in x_te if c.startswith("city_tier_")]].idxmax(axis=1).str.removeprefix("city_tier_"),
+            "membership_level": x_te["membership_level_code"].map({0: "Basic", 1: "Silver", 2: "Gold"}),
+            "payment_mode": x_te[[c for c in x_te if c.startswith("payment_mode_")]].idxmax(axis=1).str.removeprefix("payment_mode_"),
+            "cuisine_category": x_te[[c for c in x_te if c.startswith("cuisine_category_")]].idxmax(axis=1).str.removeprefix("cuisine_category_"),
+            "weather": x_te[[c for c in x_te if c.startswith("weather_")]].idxmax(axis=1).str.removeprefix("weather_"),
+            "age_band": pd.cut(x_te["customer_age"], bins=[0, 29, 44, 120], labels=["18-29", "30-44", "45+"]),
+        }
+        detail_rows, gap_rows = [], []
+        for attr, s in groups.items():
+            rows = []
+            for lbl, idx in s.groupby(s, observed=True).groups.items():
+                yt, yp = y_te.loc[idx], y_pred.loc[idx]
+                row = {"Attribute": attr, "Group": str(lbl), "Test N": len(idx), "Positive Count": int(yt.sum()), "Predicted Risky Share": round(float(yp.mean()), 4), "Recall": round(float(recall_score(yt, yp, zero_division=0)), 4), "Precision": round(float(precision_score(yt, yp, zero_division=0)), 4)}
+                detail_rows.append(row); rows.append(row)
+            gap_rows.append({"Attribute": attr, "Groups": len(rows), "Max Risky Share Gap": round(max(r["Predicted Risky Share"] for r in rows) - min(r["Predicted Risky Share"] for r in rows), 4), "Max Recall Gap": round(max(r["Recall"] for r in rows) - min(r["Recall"] for r in rows), 4), "Max Precision Gap": round(max(r["Precision"] for r in rows) - min(r["Precision"] for r in rows), 4)})
+        if args.all_groups:
+            print(f"Multi-group fairness audit (model_v2, RISK_THRESHOLD = {RISK_THRESHOLD})\n")
+            print(pd.DataFrame(gap_rows).to_markdown(index=False) + "\n\n" + pd.DataFrame(detail_rows).to_markdown(index=False))
+        if args.monitor:
+            def _psi(exp_s, act_s, bins=10):
+                exp, act = exp_s.dropna().to_numpy(), act_s.dropna().to_numpy()
+                edges = np.unique(np.quantile(exp, np.linspace(0, 1, bins + 1)))
+                if len(edges) < 2: return 0.0
+                edges[0], edges[-1] = -np.inf, np.inf
+                ep = np.clip(np.histogram(exp, bins=edges)[0] / len(exp), 1e-6, 1.0)
+                ap = np.clip(np.histogram(act, bins=edges)[0] / len(act), 1e-6, 1.0)
+                return float(np.sum((ap - ep) * np.log(ap / ep)))
+            rate, psi_d, psi_r = float(y_te.mean()), _psi(x_tr["delay_min"], x_te["delay_min"]), _psi(x_tr["delay_ratio"], x_te["delay_ratio"])
+            med_shift = abs(float(x_te["delay_min"].median()) - float(x_tr["delay_min"].median()))
+            cg = gap_rows[0]
+            checks = [
+                {"signal": "actual_refund_rate", "value": round(rate, 4), "threshold": "0.1069 +/- 0.02", "status": "ALERT" if abs(rate - 0.1069) > 0.02 else "OK"},
+                {"signal": "psi_delay_min", "value": round(psi_d, 4), "threshold": "< 0.20", "status": "ALERT" if psi_d >= 0.20 else "OK"},
+                {"signal": "psi_delay_ratio", "value": round(psi_r, 4), "threshold": "< 0.20", "status": "ALERT" if psi_r >= 0.20 else "OK"},
+                {"signal": "median_delay_min_shift", "value": round(med_shift, 4), "threshold": "< 5.0 min", "status": "ALERT" if med_shift >= 5.0 else "OK"},
+                {"signal": "city_tier_precision_gap", "value": cg["Max Precision Gap"], "threshold": "<= 0.10", "status": "ALERT" if cg["Max Precision Gap"] > 0.10 else "OK"},
+                {"signal": "city_tier_risky_share_gap", "value": cg["Max Risky Share Gap"], "threshold": "<= 0.05", "status": "ALERT" if cg["Max Risky Share Gap"] > 0.05 else "OK"},
+            ]
+            alerts = sum(c["status"] == "ALERT" for c in checks)
+            print(f"Monitoring status: {'ALERT' if alerts else 'OK'} ({alerts} alert(s))")
+            print(pd.DataFrame(checks).to_markdown(index=False))
+            if args.fail_on_alert and alerts:
+                sys.exit(1)
 
 
 # this code benchmark 100 predict_one calls vs 1 predict_batch call over all 4,000 orders

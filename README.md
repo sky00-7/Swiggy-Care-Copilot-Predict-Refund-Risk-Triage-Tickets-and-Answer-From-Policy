@@ -43,9 +43,13 @@ Interactive docs: `http://127.0.0.1:8000/docs`
 |:---------------------|:---------------------------------------------------------------------------------------------------|
 | `GET /`              | API name, docs link, and endpoint list                                                             |
 | `GET /health`        | Status and active model version (`v2`)                                                             |
-| `POST /predict-risk` | Validates 19 order fields (`extra="forbid"`), rejects unknown `customer_id` (`400`), returns score |
+| `POST /predict-risk` | Validates 19 order fields (`extra="forbid"`), rejects unknown `customer_id` (`400`), returns score, and queues high-risk orders (`above_threshold: true`) as `pending_review` |
 | `POST /triage`       | Classifies `ticket_text` via `classify_ticket`, returns `category` and `confidence`                |
 | `POST /ask`          | Runs `run_agent(message, session)` with per-`session_id` `Memory`, returns `answer` and `trace`    |
+| `GET /review-queue`  | Lists high-risk orders queued for human review (optional `status` filter)                          |
+| `POST /review-queue/{review_id}/decision` | Records a human `approved`/`rejected` decision with reviewer and note (`P12`) |
+| `POST /tickets/track` | Registers a support ticket for 48-hour SLA escalation tracking (`P12`)                            |
+| `POST /escalations/check` | Escalates unresolved tickets older than 48 hours to `senior_care_executive` (`24h` SLA)       |
 
 Logs and the batch vs real-time benchmark (`predict_one`: `18.54 ms`/order across 100 calls vs `predict_batch`: `80.25 ms` total, `0.0201 ms`/order across 4,000 orders) are in [docs/api_log.md](docs/api_log.md).
 
@@ -88,7 +92,7 @@ Source reports: [modelling_report.md](docs/modelling_report.md), [text_report.md
 - Part A cleaning stats and Part B K-Means segmentation were computed across all rows.
 - Classifier 2 missed `7/180` test tickets when a secondary `"also ..."` complaint pulled the embedding.
 - Section retrieval missed top-1 on `Q01` (`P04` vs `P01`) and `Q12` (`P03` vs `P12`).
-- `app.py` keeps `sessions` in memory (single worker, lost on restart), uses `mock_llm`, and reloads `model_v2.pkl` and `customer_segments.csv` per `/predict-risk` call.
+- `app.py` keeps `sessions`, `reviews`, and `tickets` in memory (single worker, lost on restart), uses `mock_llm`, and reloads `model_v2.pkl` and `customer_segments.csv` per `/predict-risk` call.
 
 ## Monitoring and retraining
 
@@ -99,6 +103,8 @@ Source reports: [modelling_report.md](docs/modelling_report.md), [text_report.md
 | Ticket category mix & triage confidence (`POST /triage`) | 16.67% per class (balanced)                      | Any class share shifts >= 5 pp, or 7-day mean confidence < 0.75 (>15% below 0.60)                    |
 | Fairness gap across `city_tier`                          | Precision gap `0.1203`; risky-share gap `0.0719` | Monthly batch audit shows precision gap > 0.10 or risky-share gap > 0.05                             |
 
+Run `python src/predict.py --all-groups` for the multi-group fairness audit and `python src/predict.py --monitor` (add `--fail-on-alert` for automated exit codes) for drift and fairness monitoring checks.
+
 ## Versioning
 
 - **Git:** `app.py`, `src/*.py`, `requirements.txt`, `prompts/system_prompt.md`, `docs/*.md`, `models/model_registry.md`, `README.md`, and `data/raw/policies.md`.
@@ -107,16 +113,16 @@ Source reports: [modelling_report.md](docs/modelling_report.md), [text_report.md
 
 ## Responsible AI checklist
 
-| Item                                    | Status   | Evidence / Reason                                                                                                                                                    |
-|:----------------------------------------|:---------|:---------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Data representativeness                 | not met  | Synthetic data (`src/generate_data.py`); `Tier-2` has only 18 positive test orders (`docs/modelling_report.md`, Fairness Check).                                     |
-| Missing data and outliers handled       | met      | Mean/median imputation, 80 duplicates removed, IQR outliers flagged via `is_high_value_order` (`docs/data_audit.md`, Data Cleaning Decisions; `src/data.py`).        |
-| Bias evaluated on all groups            | not met  | Only `city_tier` (`Metro` vs `Tier-2`) was checked (`docs/modelling_report.md`, Fairness Check); other groups were not evaluated.                                    |
-| Stability under cross-validation        | met      | 5-fold stratified CV ROC AUC reported (`docs/modelling_report.md`, Model Comparison & Hyperparameter Tuning; champion CV `0.7740`).                                  |
-| Explainability                          | met      | L1/L2 sparsity and RF impurity/permutation importances (`docs/modelling_report.md`), `[P01]`-`[P12]` citations (`docs/rag_report.md`), agent trace (`src/agent.py`). |
-| Privacy                                 | met      | Synthetic IDs only, no real PII, local `mock_llm` and `localhost` API (`src/generate_data.py`, `src/llm.py`, `app.py`).                                              |
-| Human oversight for high-risk decisions | not met  | `P12` requires review of high-risk orders before rejection (`data/raw/policies.md`), but no review queue or 48-hour SLA workflow is built in code.                   |
-| Continuous monitoring                   | not met  | Signals and triggers are documented in `README.md` (Monitoring and retraining), but no automated monitoring/alert job is implemented.                                |
+| Item                                    | Status  | Evidence / Reason                                                                                                                                                                                                                                                                      |
+|:----------------------------------------|:--------|:---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Data representativeness                 | not met | Synthetic data (`src/generate_data.py`); not tested on real-world data.                                                                                                                                                                                                                |
+| Missing data and outliers handled       | met     | Mean/median imputation, 80 duplicates removed, IQR outliers flagged via `is_high_value_order` (`docs/data_audit.md`, Data Cleaning Decisions; `src/data.py`).                                                                                                                          |
+| Bias evaluated on all groups            | met     | Audited all 6 attributes (`city_tier`, `membership_level`, `payment_mode`, `cuisine_category`, `weather`, `age_band`) via `python src/predict.py --all-groups`; results and small-sample gaps reported in `docs/modelling_report.md`.                                                    |
+| Stability under cross-validation        | met     | 5-fold stratified CV ROC AUC reported (`docs/modelling_report.md`, Model Comparison & Hyperparameter Tuning; champion CV `0.7740`).                                                                                                                                                    |
+| Explainability                          | met     | L1/L2 sparsity and RF impurity/permutation importances (`docs/modelling_report.md`), `[P01]`-`[P12]` citations (`docs/rag_report.md`), agent trace (`src/agent.py`).                                                                                                                  |
+| Privacy                                 | met     | Synthetic IDs only, no real PII, local `mock_llm` and `localhost` API (`src/generate_data.py`, `src/llm.py`, `app.py`).                                                                                                                                                                |
+| Human oversight for high-risk decisions | met     | Implemented directly in `app.py` (`/review-queue`, `/review-queue/{review_id}/decision`, `/tickets/track`, `/escalations/check`): flags high-risk orders as `pending_review` and escalates unresolved tickets `>= 48h` (`P12`). In-memory prototype (resets on restart).                 |
+| Continuous monitoring                   | met     | Implemented via `python src/predict.py --monitor` (`--fail-on-alert`) checking refund-rate delta, `delay_min`/`delay_ratio` PSI, median delay shift, and `city_tier` fairness gaps; currently flags the 2 `city_tier` fairness alerts on the test split. Local CLI job (not cloud cron). |
 
 ## Repository layout
 

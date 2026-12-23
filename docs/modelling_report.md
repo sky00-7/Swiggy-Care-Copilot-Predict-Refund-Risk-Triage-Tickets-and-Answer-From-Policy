@@ -163,3 +163,43 @@ Cheapest threshold: 0.2 (Cost: INR 6555)
 - **Recall (Equalized Odds) gap:** `0.0672` — acceptable (~1 order difference out of `18`, and `Tier-2` is not under-detected).
 - **Precision gap:** `0.1203` — not acceptable if sustained (`70%` of `Tier-2` flags are false alarms vs. `58%` in `Metro`).
 - **Concrete mitigation:** Apply **group-specific threshold calibration** on validation/CV probabilities (raising the `Tier-2` threshold slightly above `0.2`) to bring `Tier-2` predicted risky share and precision closer to `Metro` while monitoring recall.
+
+### Multi-Group Fairness Audit (`python src/predict.py --all-groups`, `RISK_THRESHOLD = 0.2`)
+
+Max–min gap summary across all 6 available attributes on the 800-row stratified test split (`model_v2.pkl`):
+
+| Attribute        |   Groups |   Max Risky Share Gap |   Max Recall Gap |   Max Precision Gap |
+|:-----------------|---------:|----------------------:|-----------------:|--------------------:|
+| city_tier        |        2 |                0.0719 |           0.0672 |              0.1203 |
+| membership_level |        3 |                0.0508 |           0.1551 |              0.1250 |
+| payment_mode     |        4 |                0.0108 |           0.2614 |              0.3041 |
+| cuisine_category |        6 |                0.0745 |           0.4667 |              0.5758 |
+| weather          |        2 |                0.1812 |           0.1899 |              0.1030 |
+| age_band         |        3 |                0.0402 |           0.1936 |              0.1501 |
+
+Per-group breakdown:
+
+| Attribute        | Group            |   Test N |   Positive Count |   Predicted Risky Share |   Recall |   Precision |
+|:-----------------|:-----------------|---------:|-----------------:|------------------------:|---------:|------------:|
+| city_tier        | Metro            |      634 |               67 |                  0.1088 |   0.4328 |      0.4203 |
+| city_tier        | Tier-2           |      166 |               18 |                  0.1807 |   0.5000 |      0.3000 |
+| membership_level | Basic            |      133 |               15 |                  0.1203 |   0.3333 |      0.3125 |
+| membership_level | Silver           |      221 |               27 |                  0.1584 |   0.4444 |      0.3429 |
+| membership_level | Gold             |      446 |               43 |                  0.1076 |   0.4884 |      0.4375 |
+| payment_mode     | Card             |      137 |               11 |                  0.1314 |   0.3636 |      0.2222 |
+| payment_mode     | Cash on Delivery |      154 |               16 |                  0.1234 |   0.6250 |      0.5263 |
+| payment_mode     | UPI              |      423 |               49 |                  0.1206 |   0.3878 |      0.3725 |
+| payment_mode     | Wallet           |       86 |                9 |                  0.1279 |   0.5556 |      0.4545 |
+| cuisine_category | Biryani          |      150 |               17 |                  0.1333 |   0.4118 |      0.3500 |
+| cuisine_category | Chinese          |       95 |               17 |                  0.0947 |   0.3529 |      0.6667 |
+| cuisine_category | Desserts         |       65 |                5 |                  0.1692 |   0.2000 |      0.0909 |
+| cuisine_category | Fast Food        |      179 |               18 |                  0.1229 |   0.4444 |      0.3636 |
+| cuisine_category | North Indian     |      192 |               18 |                  0.1198 |   0.6667 |      0.5217 |
+| cuisine_category | South Indian     |      119 |               10 |                  0.1176 |   0.4000 |      0.2857 |
+| weather          | Clear            |      640 |               61 |                  0.0875 |   0.3934 |      0.4286 |
+| weather          | Rain             |      160 |               24 |                  0.2687 |   0.5833 |      0.3256 |
+| age_band         | 18-29            |      191 |               23 |                  0.1257 |   0.4348 |      0.4167 |
+| age_band         | 30-44            |      260 |               31 |                  0.1462 |   0.5484 |      0.4474 |
+| age_band         | 45+              |      349 |               31 |                  0.1060 |   0.3548 |      0.2973 |
+
+- **Key observations:** `payment_mode` has a narrow risky-share gap (`0.0108`), while `weather` shows the largest operational risky-share gap (`0.1812`, `Rain` `0.2687` vs `Clear` `0.0875`). Large recall/precision gaps in `cuisine_category` (`Desserts` has only `5` positives) and `payment_mode` (`Wallet` `9`, `Card` `11`) reflect small subgroup counts and reinforce the need for more data and validation-set calibration before production use.
