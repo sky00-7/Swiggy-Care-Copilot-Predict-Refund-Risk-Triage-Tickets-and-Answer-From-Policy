@@ -137,7 +137,7 @@ Run `python src/predict.py --all-groups` for the multi-group fairness audit and 
 
 ## Versions used
 
-- Python `3.14.7`
+- `Python==3.14.7`
 - `fastapi==0.168.4`
 - `joblib==1.6.0`
 - `nltk==3.10.4`
