@@ -11,6 +11,7 @@ python -m pip install -r requirements.txt
 ```
 
 - `all-MiniLM-L6-v2` downloads once from Hugging Face without a key, then runs from local cache.
+- NLTK corpora (`stopwords`, plus `wordnet` and `averaged_perceptron_tagger_eng` when `preprocess()` runs) auto-download on first run if missing (no key needed).
 - On macOS, run `brew install libomp` before XGBoost. On Intel Macs, PyTorch `2.2.2` needs `numpy<2`, `transformers<5`, and `sentence-transformers<6`.
 - Tested on **Python 3.14.7**; see [requirements.txt](requirements.txt) for exact package pins.
 

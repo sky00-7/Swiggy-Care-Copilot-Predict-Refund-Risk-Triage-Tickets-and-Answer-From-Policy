@@ -40,7 +40,11 @@ MENTION_RE = re.compile(r"@\w+")
 HASHTAG_RE = re.compile(r"#\w+")
 NON_ALPHA_RE = re.compile(r"[^a-z\s]")
 
-STOP_WORDS = frozenset(stopwords.words("english"))
+try:
+    STOP_WORDS = frozenset(stopwords.words("english"))
+except LookupError:
+    nltk.download("stopwords", quiet=True)
+    STOP_WORDS = frozenset(stopwords.words("english"))
 _LEMMATIZER = WordNetLemmatizer()
 
 
@@ -73,8 +77,14 @@ def preprocess(s: str) -> list[str]:
     tokens = [tok for tok in clean_text(s) if tok not in STOP_WORDS]
     if not tokens:
         return []
-    tagged = nltk.pos_tag(tokens)
-    return [_LEMMATIZER.lemmatize(tok, _to_wordnet_pos(tag)) for tok, tag in tagged]
+    try:
+        tagged = nltk.pos_tag(tokens)
+        return [_LEMMATIZER.lemmatize(tok, _to_wordnet_pos(tag)) for tok, tag in tagged]
+    except LookupError:
+        nltk.download("averaged_perceptron_tagger_eng", quiet=True)
+        nltk.download("wordnet", quiet=True)
+        tagged = nltk.pos_tag(tokens)
+        return [_LEMMATIZER.lemmatize(tok, _to_wordnet_pos(tag)) for tok, tag in tagged]
 
 
 def _join_tokens(texts, token_fn) -> list[str]:
