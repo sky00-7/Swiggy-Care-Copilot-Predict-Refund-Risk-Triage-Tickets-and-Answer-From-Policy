@@ -38,7 +38,7 @@ Extra print, write, and training blocks across `src/` (including `src/data.py` f
 python -m uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
-Interactive docs: `http://127.0.0.1:8000/docs`
+Interactive docs: `http://127.0.0.1:8000/docs` (click an endpoint row → **Try it out** → edit the JSON input → **Execute** → inspect the status code and JSON response).
 
 | Endpoint             | Purpose                                                                                            |
 |:---------------------|:---------------------------------------------------------------------------------------------------|
